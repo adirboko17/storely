@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { SlicePending, useCustomerCatalog } from "@/components/admin/slice-pending";
+import { CustomerQuizCard } from "@/components/admin/customers/customer-quiz-card";
 import { customerSpent } from "@/components/admin/customers/customers-list-screen";
 import { isVideoMedia } from "@/data/mock/catalog-session";
 import { getPeopleVersion, getPerson, listPeople, patchProfile, profileOf, subscribePeople } from "@/data/mock/people-session";
@@ -183,6 +184,7 @@ export function CustomerProfileScreen({ customerId }: { customerId: number }) {
             <span>{ships.length ? ships.join(" · ") : "עדיין לא נבחר משלוח"}</span>
             {last ? <span className="text-[#4a4a4a]">הזמנה אחרונה · {last.date}</span> : null}
           </div>
+          {person.email ? <CustomerQuizCard email={person.email} /> : null}
           <button type="button" className="flex items-center gap-2 border-0 bg-transparent p-0 text-start text-sm" onClick={() => { patchProfile(person.id, { subscribed: !profile.subscribed }); toast(profile.subscribed ? "הלקוח הוסר מדיוור" : "הלקוח נרשם לדיוור"); }}>
             <span className="relative h-4 w-7 rounded-full" style={{ background: profile.subscribed ? "#303030" : "#d4d4d4" }}><span className="absolute top-0.5 size-3 rounded-full bg-white" style={{ left: profile.subscribed ? 14 : 2 }} /></span>
             {profile.subscribed ? "מנוי לדיוור בדוא״ל" : "לא מנוי לדיוור בדוא״ל"}

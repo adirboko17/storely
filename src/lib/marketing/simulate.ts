@@ -67,7 +67,7 @@ function ruleMatches(rule: FlowRule, profile: SimulationProfile) {
 
 function conditionMatches(step: Extract<FlowStep, { type: "cond" }>, profile: SimulationProfile) {
   const rules = step.rules ?? [];
-  if (!rules.length) return Boolean(step.text?.trim());
+  if (!rules.length) return true;
   const checks = rules.map((rule) => ruleMatches(rule, profile));
   return step.match === "any" ? checks.some(Boolean) : checks.every(Boolean);
 }
@@ -117,6 +117,8 @@ export type SimulationMessages = {
   sms: (id: string) => string;
 };
 
+/** Returns true when an end step stopped the path. Like the server, an end inside a condition
+ * or A/B branch stops the whole path, and an end inside one lane of a "both" step stops only that lane. */
 async function walk(
   steps: FlowStep[],
   profile: SimulationProfile,
@@ -124,7 +126,7 @@ async function walk(
   messages: SimulationMessages,
   logs: SimulationStepLog[],
   deliveries: ProviderDelivery[],
-) {
+): Promise<boolean> {
   for (const step of steps) {
     if (step.type === "wait") {
       logs.push({ stepType: "wait", outcome: "wait", detail: { minutes: waitMinutes(step), simulatedElapsed: 0 } });
@@ -132,18 +134,18 @@ async function walk(
     }
     if (step.type === "end") {
       logs.push({ stepType: "end", outcome: "end", detail: {} });
-      return;
+      return true;
     }
     if (step.type === "cond") {
       const yes = conditionMatches(step, profile);
       logs.push({ stepType: "cond", outcome: yes ? "yes" : "no", detail: { match: step.match ?? "all" } });
-      await walk(yes ? step.yes ?? [] : step.no ?? [], profile, consent, messages, logs, deliveries);
+      if (await walk(yes ? step.yes ?? [] : step.no ?? [], profile, consent, messages, logs, deliveries)) return true;
       continue;
     }
     if (step.type === "ab") {
       const branch = branchOf(step.percent, profile.email || profile.phone);
       logs.push({ stepType: "ab", outcome: branch, detail: { percent: step.percent } });
-      await walk(branch === "a" ? step.a ?? [] : step.b ?? [], profile, consent, messages, logs, deliveries);
+      if (await walk(branch === "a" ? step.a ?? [] : step.b ?? [], profile, consent, messages, logs, deliveries)) return true;
       continue;
     }
     if (step.type === "both") {
@@ -159,6 +161,7 @@ async function walk(
       if (result.delivery) deliveries.push(result.delivery);
     }
   }
+  return false;
 }
 
 export async function simulateFlow(

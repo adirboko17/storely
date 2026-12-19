@@ -10,7 +10,12 @@ export type EmailProfile = {
   accountUrl: string;
   cartItems: string;
   cartTotal: string;
+  quizProduct: string;
+  quizProductUrl: string;
+  quizProducts: string;
+  quizAnswers: string;
   logoUrl: string;
+  unsubscribeUrl: string;
 };
 
 export type EmailDocument = {
@@ -30,7 +35,12 @@ const TOKENS: Record<keyof EmailProfile, string[]> = {
   accountUrl: ["{account_url}"],
   cartItems: ["{cart_items}"],
   cartTotal: ["{cart_total}"],
+  quizProductUrl: ["{quiz_product_url}"],
+  quizProducts: ["{quiz_products}"],
+  quizProduct: ["{quiz_product}"],
+  quizAnswers: ["{quiz_answers}"],
   logoUrl: [],
+  unsubscribeUrl: ["{unsubscribe_url}"],
 };
 
 export function sampleEmailProfile(storeName: string, logoUrl = ""): EmailProfile {
@@ -45,8 +55,37 @@ export function sampleEmailProfile(storeName: string, logoUrl = ""): EmailProfil
     accountUrl: "https://example.test/account",
     cartItems: "מוצר לדוגמה",
     cartTotal: "₪120",
+    quizProduct: "קרם לדוגמה",
+    quizProductUrl: "https://example.test/products/sample",
+    quizProducts: "קרם לדוגמה, שמן לדוגמה",
+    quizAnswers: "למי המוצר?: לי\nמה הכי חשוב לך?: לחות",
     logoUrl,
+    unsubscribeUrl: "#",
   };
+}
+
+const TEMPLATE_PROFILE: EmailProfile = {
+  firstName: "{first_name}",
+  fullName: "{full_name}",
+  email: "{email}",
+  storeName: "{store_name}",
+  storeUrl: "{store_url}",
+  checkoutUrl: "{checkout_url}",
+  accountUrl: "{account_url}",
+  cartItems: "{cart_items}",
+  cartTotal: "{cart_total}",
+  quizProduct: "{quiz_product}",
+  quizProductUrl: "{quiz_product_url}",
+  quizProducts: "{quiz_products}",
+  quizAnswers: "{quiz_answers}",
+  logoUrl: "{logo_url}",
+  unsubscribeUrl: "{unsubscribe_url}",
+};
+
+/** The document the server sends: tokens stay in place and are filled per recipient. */
+export function renderEmailTemplate(email: Pick<MarketingEmail, "subject" | "preview" | "blocks">) {
+  const { html, text } = renderEmailDocument(email, TEMPLATE_PROFILE);
+  return { html, text };
 }
 
 export function fillEmailTokens(value: string, profile: EmailProfile) {
@@ -109,7 +148,7 @@ function blockHtml(block: EmailBlock, profile: EmailProfile) {
   }
   if (block.type === "logo") {
     if (!profile.logoUrl.trim()) return "";
-    return `<tr><td align="center" style="padding:16px 24px;"><img src="${escapeHtml(profile.logoUrl)}" alt="${escapeHtml(profile.storeName)}" height="48" style="display:block;height:48px;width:auto;max-width:220px;border:0;"></td></tr>`;
+    return `<!--logo--><tr><td align="center" style="padding:16px 24px;"><img src="${escapeHtml(profile.logoUrl)}" alt="${escapeHtml(profile.storeName)}" height="48" style="display:block;height:48px;width:auto;max-width:220px;border:0;"></td></tr><!--/logo-->`;
   }
   if (block.type === "heading") {
     return `<tr><td align="${alignOf(block.align)}" style="padding:12px 24px;${lookCss(block, block.color || "#1a1a1a", 28, 700)}">${textOf(block.text || "", profile)}</td></tr>`;
@@ -175,6 +214,7 @@ export function renderEmailDocument(email: Pick<MarketingEmail, "subject" | "pre
       ${rows || `<tr><td style="padding:32px;text-align:center;color:#8a8a8a;font-family:Arial,sans-serif;">המייל עדיין ריק</td></tr>`}
     </table>
   </td></tr>
+  <tr><td align="center" dir="rtl" style="padding:0 24px 28px;color:#8a8a8a;font-family:Arial,sans-serif;font-size:12px;line-height:1.6;">${escapeHtml(profile.storeName)} · <a href="${escapeHtml(profile.unsubscribeUrl)}" style="color:#8a8a8a;text-decoration:underline;">להסרה מרשימת התפוצה</a></td></tr>
 </table>
 </body>
 </html>`;
@@ -182,6 +222,7 @@ export function renderEmailDocument(email: Pick<MarketingEmail, "subject" | "pre
     subject,
     preview,
     ...email.blocks.map((block) => blockText(block, profile)).filter(Boolean),
+    `—\n${profile.storeName}\nלהסרה מרשימת התפוצה: ${profile.unsubscribeUrl}`,
   ].join("\n\n");
   return { subject, preview, html, text };
 }

@@ -55,7 +55,39 @@ export type QuizProductOption = {
 const FORM = "form";
 const LIMITS = { questions: 40, choices: 12, products: 4, pills: 6 };
 
+// The same quiz the Oli site runs before one is saved here, so answers and segments use the same ids.
+const FIRST = [
+  { id: "preg", label: "אני בהריון" },
+  { id: "post", label: "אני אחרי לידה" },
+  { id: "plan", label: "אני מתכננת הריון" },
+  { id: "baby", label: "אני מחפשת מוצרים לתינוק שלי" },
+  { id: "gift", label: "אני מחפשת מתנה" },
+  { id: "self", label: "אני מחפשת טיפוח לעצמי" },
+];
+
+const SECOND: Record<string, { title: string; choices: Array<{ id: string; label: string }> }> = {
+  preg: { title: "באיזה שבוע הריון את?", choices: [{ id: "t1", label: "שליש ראשון – שבועות 1–13" }, { id: "t2", label: "שליש שני – שבועות 14–27" }, { id: "t3", label: "שליש שלישי – שבוע 28 ומעלה" }] },
+  post: { title: "כמה זמן עבר מהלידה?", choices: [{ id: "w6", label: "עד 6 שבועות" }, { id: "m6", label: "6 שבועות עד חצי שנה" }, { id: "y1", label: "יותר מחצי שנה" }] },
+  plan: { title: "מתי את מתכננת להיכנס להריון?", choices: [{ id: "soon", label: "בחודשים הקרובים" }, { id: "year", label: "במהלך השנה הקרובה" }, { id: "unk", label: "עוד לא בטוח" }] },
+  baby: { title: "בן או בת כמה התינוק?", choices: [{ id: "nb", label: "יילוד, עד 3 חודשים" }, { id: "b12", label: "3–12 חודשים" }, { id: "b1", label: "מעל שנה" }] },
+  gift: { title: "למי המתנה?", choices: [{ id: "gpreg", label: "לאישה בהריון" }, { id: "gpost", label: "ליולדת טרייה" }, { id: "gbaby", label: "לתינוק החדש" }] },
+  self: { title: "איך היית מתארת את העור שלך?", choices: [{ id: "dry", label: "יבש ומבקש לחות" }, { id: "sens", label: "רגיש" }, { id: "norm", label: "רגיל" }] },
+};
+
+const GIFT_PRODUCTS: Record<string, string[]> = {
+  gpreg: ["oli4", "olimini", "bestof", "928fa1b0-0db6-4574-8883-a870c0c1471c"],
+  gpost: ["olibox", "e1d029d6-71a9-4228-af5c-ab9cb34f269c", "nippoli", "928fa1b0-0db6-4574-8883-a870c0c1471c"],
+  gbaby: ["spray--away", "pre--shower-ritual", "after-shower-ritual", "babyspa"],
+};
+
 const NEED: Record<string, string> = {
+  bdaily: "אין בעיה מיוחדת, רוצה שגרת רחצה וטיפוח יומית",
+  bdiaper: "אדמומיות או תפרחת באזור החיתול",
+  bdry: "עור יבש או מתקלף",
+  batopic: "אקזמה או עור אטופי",
+  bscalp: "קשקשים בקרקפת (סבוריאה)",
+  bsens: "עור רגיש שמגיב בקלות",
+  bkit: "סט טיפוח מלא לתינוק",
   belly: "טיפוח עור הבטן וסימני מתיחה",
   legs: "הקלה על תחושת כבדות ברגליים",
   face: "טיפוח עור הפנים",
@@ -66,25 +98,68 @@ const NEED: Record<string, string> = {
 };
 
 const RECOMMEND: Record<string, string[]> = {
-  belly: ["olilastic", "olineum"],
-  legs: ["olilax", "olilastic"],
-  face: ["facioli", "oliglow"],
-  birth: ["olineum", "olilastic"],
-  post: ["nippoli", "olineum"],
-  baby: ["babyspa", "bottle"],
-  self: ["bestof", "oliglow"],
+  belly: ["olilastic", "olineum", "olimini", "oli4"],
+  legs: ["olilax", "olilastic", "oli4"],
+  face: ["facioli", "oliglow", "4d324bad-ba94-402c-8ce8-ad664fd08804", "b5fa495d-7d8b-4b34-adeb-85842063d128"],
+  birth: ["olineum", "nippoli", "bottle", "f90106f2-4367-4117-b860-e26fc5853799"],
+  post: ["nippoli", "bottle", "olilastic", "spray--away"],
+  baby: ["babyspa", "pre--shower-ritual", "after-shower-ritual", "spray--away"],
+  self: ["oli4", "oliglow", "olilax", "olicalm"],
+  bdaily: ["babyspa", "pre--shower-ritual", "after-shower-ritual", "spray--away"],
+  bdiaper: ["spray--away", "after-shower-ritual", "pre--shower-ritual", "babyspa"],
+  bdry: ["babyspa", "pre--shower-ritual", "after-shower-ritual", "olilastic"],
+  batopic: ["babyspa", "pre--shower-ritual", "after-shower-ritual", "olilastic"],
+  bscalp: ["babyspa", "pre--shower-ritual", "after-shower-ritual"],
+  bsens: ["babyspa", "pre--shower-ritual", "after-shower-ritual"],
+  bkit: ["spray--away", "pre--shower-ritual", "after-shower-ritual", "babyspa"],
 };
 
-function choice(id: string, label: string, next: string, products: string[] = []): QuizChoice {
-  return { id, label, next, products };
+const RECOMMEND_BY_PATH: Record<string, string[]> = {
+  "plan:belly": ["olilastic", "olineum"],
+  "plan:self": ["oliglow", "facioli", "olicalm", "olilastic"],
+  "post:belly": ["olilastic", "olilax", "olicalm"],
+  "post:self": ["olilax", "olicalm", "oliglow", "olilastic"],
+  "self:legs": ["olilax", "olilastic", "olicalm"],
+  "self:belly": ["olilastic", "olilax", "olicalm"],
+  "self:self": ["oliglow", "facioli", "olicalm", "olilastic"],
+};
+
+function needsFor(first: string, second: string) {
+  if (first === "preg") return second === "t3" ? ["belly", "birth", "legs", "face", "self"] : ["belly", "legs", "face", "self"];
+  if (first === "post") return ["post", "belly", "face", "baby", "self"];
+  if (first === "plan") return ["belly", "face", "self"];
+  if (first === "baby") return ["bdaily", "bdiaper", "bdry", "batopic", "bscalp", "bsens", "bkit"];
+  return ["face", "legs", "belly", "self"];
 }
 
-function need(ids: string[]): QuizChoice[] {
-  return ids.map((id) => choice(id, NEED[id] ?? id, FORM, RECOMMEND[id] ?? []));
-}
-
-function question(id: string, title: string, choices: QuizChoice[]): QuizQuestion {
-  return { id, title, choices };
+function oliQuestions(): QuizQuestion[] {
+  const questions: QuizQuestion[] = [{
+    id: "q1",
+    title: "למי אנחנו מתאימות את שגרת הטיפוח?",
+    choices: FIRST.map((item) => ({ id: item.id, label: item.label, next: `q2_${item.id}`, products: [] })),
+  }];
+  for (const first of FIRST) {
+    const second = SECOND[first.id];
+    if (!second) continue;
+    if (first.id === "gift") {
+      questions.push({ id: "q2_gift", title: second.title, choices: second.choices.map((item) => ({ ...item, next: FORM, products: GIFT_PRODUCTS[item.id] ?? [] })) });
+      continue;
+    }
+    questions.push({ id: `q2_${first.id}`, title: second.title, choices: second.choices.map((item) => ({ ...item, next: `q3_${first.id}_${item.id}`, products: [] })) });
+    for (const item of second.choices) {
+      questions.push({
+        id: `q3_${first.id}_${item.id}`,
+        title: first.id === "baby" ? "מה הכי מעסיק אותך בעור של התינוק?" : "מה הכי חשוב לך כרגע?",
+        choices: needsFor(first.id, item.id).map((need) => ({
+          id: need,
+          label: NEED[need] ?? need,
+          next: FORM,
+          products: [...(RECOMMEND_BY_PATH[`${first.id}:${need}`] ?? RECOMMEND[need] ?? [])].slice(0, LIMITS.products),
+        })),
+      });
+    }
+  }
+  return questions;
 }
 
 /** The homepage 5% quiz, written as an editable graph. */
@@ -105,62 +180,14 @@ export function defaultQuiz(): StoreQuiz {
       formTitle: "יש לנו משהו במיוחד בשבילך 🤎",
       formText: "השאירי פרטים, קבלי 5% הנחה וגלי את המוצרים שמתאימים לך.",
       submitLabel: "קבלי את ההטבה שלי",
-      legal: "בהשארת הפרטים את מאשרת לקבל מאיתנו עדכונים והטבות. אפשר להסיר בכל עת.",
+      legal: "אני מאשרת לקבל מ-Oli עדכונים והטבות במייל וב-SMS. אפשר להסיר בכל עת.",
       doneEyebrow: "ברוכה הבאה, {name}",
       doneTitle: "ההטבה שלך מוכנה",
       doneText: "שלחנו את הקוד גם למייל. מזינים אותו בקופה.",
       recoTitle: "המוצרים שמתאימים לך",
       shopLabel: "לכל המוצרים",
       entry: "q1",
-      questions: [
-        question("q1", "למי אנחנו מתאימות את שגרת הטיפוח?", [
-          choice("preg", "אני בהריון", "q_preg"),
-          choice("post", "אני אחרי לידה", "q_post"),
-          choice("plan", "אני מתכננת הריון", "q_plan"),
-          choice("baby", "אני מחפשת מוצרים לתינוק שלי", "q_baby"),
-          choice("gift", "אני מחפשת מתנה", "q_gift"),
-          choice("self", "אני מחפשת טיפוח לעצמי", "q_self"),
-        ]),
-        question("q_preg", "באיזה שלב את נמצאת?", [
-          choice("t1", "שליש ראשון – שבועות 1–13", "q3_preg"),
-          choice("t2", "שליש שני – שבועות 14–27", "q3_preg"),
-          choice("t3", "שליש שלישי – שבוע 28 ומעלה", "q3_preg_late"),
-        ]),
-        question("q_post", "כמה זמן עבר מהלידה?", [
-          choice("w6", "עד 6 שבועות", "q3_post"),
-          choice("m6", "6 שבועות עד חצי שנה", "q3_post"),
-          choice("y1", "יותר מחצי שנה", "q3_post"),
-        ]),
-        question("q_plan", "מתי את מתכננת להיכנס להריון?", [
-          choice("soon", "בחודשים הקרובים", "q3_plan"),
-          choice("year", "במהלך השנה הקרובה", "q3_plan"),
-          choice("unk", "עוד לא בטוח", "q3_plan"),
-        ]),
-        question("q_baby", "בן או בת כמה התינוק?", [
-          choice("nb", "יילוד, עד 3 חודשים", "q3_baby"),
-          choice("b12", "3–12 חודשים", "q3_baby"),
-          choice("b1", "מעל שנה", "q3_baby"),
-        ]),
-        question("q_gift", "למי המתנה?", [
-          choice("gpreg", "לאישה בהריון", "q3_gift_preg"),
-          choice("gpost", "ליולדת טרייה", "q3_gift_post"),
-          choice("gbaby", "לתינוק החדש", "q3_gift_baby"),
-        ]),
-        question("q_self", "איך היית מתארת את העור שלך?", [
-          choice("dry", "יבש ומבקש לחות", "q3_self"),
-          choice("sens", "רגיש", "q3_self"),
-          choice("norm", "רגיל", "q3_self"),
-        ]),
-        question("q3_preg", "מה הכי חשוב לך כרגע?", need(["belly", "legs", "face", "self"])),
-        question("q3_preg_late", "מה הכי חשוב לך כרגע?", need(["belly", "birth", "legs", "face", "self"])),
-        question("q3_post", "מה הכי חשוב לך כרגע?", need(["post", "belly", "face", "baby", "self"])),
-        question("q3_plan", "מה הכי חשוב לך כרגע?", need(["belly", "face", "self"])),
-        question("q3_baby", "מה הכי חשוב לך כרגע?", need(["baby", "post", "self"])),
-        question("q3_gift_preg", "מה הכי חשוב לך כרגע?", need(["belly", "legs", "self"])),
-        question("q3_gift_post", "מה הכי חשוב לך כרגע?", need(["post", "baby", "self"])),
-        question("q3_gift_baby", "מה הכי חשוב לך כרגע?", need(["baby", "self"])),
-        question("q3_self", "מה הכי חשוב לך כרגע?", need(["face", "legs", "belly", "self"])),
-      ],
+      questions: oliQuestions(),
     },
   };
 }

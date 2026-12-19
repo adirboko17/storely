@@ -3,6 +3,8 @@
 import { useState, useSyncExternalStore } from "react";
 import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
+import { EmailConnectionCard } from "@/components/admin/marketing/email-connection-card";
+import { SmsConnectionCard } from "@/components/admin/marketing/sms-connection-card";
 import { Icon } from "@/components/ui/icon";
 import { getStoreIdentity } from "@/data/live/store-identity";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -104,7 +106,7 @@ export function IntegrationsScreen() {
       <div className="flex flex-wrap items-end gap-4">
         <div className="min-w-[260px] flex-1">
           <h1 className="m-0 text-[26px] leading-8 font-semibold text-[#1a1a1a]">אינטגרציות</h1>
-          <p className="m-0 max-w-[560px] leading-[21px] text-pretty text-[#4a4a4a]">חברו פיקסלים, תגי מעקב וכלי ניתוח. הקוד נטען בכל עמודי החנות ובקופה, והאירועים נשלחים אוטומטית.</p>
+          <p className="m-0 max-w-[560px] leading-[21px] text-pretty text-[#4a4a4a]">חברו את חשבון שליחת המיילים, פיקסלים, תגי מעקב וכלי ניתוח. הקוד נטען בכל עמודי החנות ובקופה, והאירועים נשלחים אוטומטית.</p>
         </div>
         <div className="flex h-9 w-[280px] max-w-full items-center gap-2 rounded-[10px] bg-white px-3 text-ink-secondary shadow-[0_0_0_1px_rgba(0,0,0,.1)]">
           <Icon name="search" size={16} strokeWidth={1.8} />
@@ -129,6 +131,14 @@ export function IntegrationsScreen() {
               );
             })}
           </div>
+        </section>
+      ) : null}
+      {!needle || "resend pulseem sms מייל דיוור email".includes(needle) ? (
+        <section className="flex flex-col gap-2.5">
+          <h2 className="m-0 text-[15px] font-semibold">דיוור</h2>
+          <p className="m-0 text-sm text-[#4a4a4a]">החשבונות שמהם נשלחים האוטומציות, הקמפיינים ומיילי ההזמנות</p>
+          <EmailConnectionCard />
+          <SmsConnectionCard />
         </section>
       ) : null}
       {GROUPS.map(([title, detail, cat]) => {

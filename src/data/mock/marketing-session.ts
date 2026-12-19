@@ -1,4 +1,5 @@
 import { isHydrating, writeStore } from "@/data/live/write";
+import { renderEmailTemplate } from "@/lib/marketing/email-document";
 
 export type IntegrationState = {
   id: string;
@@ -53,6 +54,7 @@ export const EMAIL_LINKS = [
   { token: "{store_url}", label: "האתר", detail: "דף הבית של החנות" },
   { token: "{checkout_url}", label: "העגלה הנטושה", detail: "העגלה של הלקוח שמקבל את המייל" },
   { token: "{account_url}", label: "החשבון", detail: "האזור האישי של אותו לקוח" },
+  { token: "{quiz_product_url}", label: "המוצר מהשאלון", detail: "עמוד המוצר שהשאלון המליץ לו" },
 ] as const;
 
 export const EMAIL_VARS = [
@@ -64,6 +66,9 @@ export const EMAIL_VARS = [
   { token: "{store_name}", label: "שם החנות", detail: "שם החנות" },
   { token: "{checkout_url}", label: "קישור לעגלה", detail: "קישור ישיר לעגלה הנטושה שלו" },
   { token: "{store_url}", label: "קישור לאתר", detail: "דף הבית של החנות" },
+  { token: "{quiz_product}", label: "המוצר שהומלץ בשאלון", detail: "המוצר הראשון שהשאלון המליץ לו" },
+  { token: "{quiz_products}", label: "כל המוצרים מהשאלון", detail: "כל המוצרים שהשאלון המליץ, מופרדים בפסיק" },
+  { token: "{quiz_answers}", label: "התשובות בשאלון", detail: "כל שאלה והתשובה שבחר, שורה לכל שאלה" },
 ] as const;
 
 export type MarketingEmail = {
@@ -194,8 +199,9 @@ function publish(next: Omit<Snapshot, "version">) {
   current = { ...next, version: current.version + 1 };
   listeners.forEach((listener) => listener());
   if (isHydrating()) return;
+  const emails = current.emails.map((item) => ({ ...item, ...renderEmailTemplate(item) }));
   void writeStore("save_store_sections", {
-    sections: { marketing: { connected: current.connected, flows: current.flows, emails: current.emails, sms: current.sms } },
+    sections: { marketing: { connected: current.connected, flows: current.flows, emails, sms: current.sms } },
   });
 }
 

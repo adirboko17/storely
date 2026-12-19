@@ -75,7 +75,8 @@ export function SmsEditorScreen({ smsId, fromFlow }: { smsId: string; fromFlow: 
             <p className="m-0 mt-0.5 text-[12px] leading-5 text-[#616161]">טקסט בלבד, בלי תמונה ובלי צבע. עד {SMS_LIMIT} תווים.</p>
           </div>
           <MessageField value={draft.text} onChange={write} />
-          <div className="text-[12px] font-semibold" style={{ color: left < 20 ? "#8e1f0b" : "#616161" }}>{draft.text.length} / {SMS_LIMIT}</div>
+          <div className="text-[12px] font-semibold" style={{ color: left < 20 ? "#8e1f0b" : "#616161" }}>{draft.text.length} / {SMS_LIMIT} · בערך {smsParts(draft.text)} {smsParts(draft.text) === 1 ? "הודעה" : "הודעות"} לכל נמען</div>
+          <p className="m-0 text-[12px] leading-5 text-[#616161]">בסוף כל SMS שיווקי נוסף אוטומטית קישור הסרה, וקישורים בהודעה מתקצרים כדי למדוד הקלקות. ב-SMS בעברית כל {HEBREW_PART} תווים הם הודעה אחת, ופחות הודעות זה פחות קרדיט.</p>
         </div>
       </div>
     </div>
@@ -103,6 +104,15 @@ function MessageField({ value, onChange }: { value: string; onChange: (value: st
       </div>
     </div>
   );
+}
+
+const HEBREW_PART = 67;
+const UNSUBSCRIBE_LENGTH = "\nלהסרה: https://www.ecomstorely.app/s/00000000".length;
+
+/** The appended unsubscribe line is Hebrew, so every marketing SMS is billed as Unicode. */
+function smsParts(text: string) {
+  const length = text.length + UNSUBSCRIBE_LENGTH;
+  return length <= 70 ? 1 : Math.ceil(length / HEBREW_PART);
 }
 
 function insertToken(token: string, value: string, element: HTMLTextAreaElement | null) {

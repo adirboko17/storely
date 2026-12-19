@@ -217,7 +217,7 @@ export function QuizSegmentCard({
               type="button"
               className="h-8 rounded-lg border-0 bg-white px-3 text-sm font-semibold shadow-[0_0_0_1px_#d4d4d4]"
               onClick={() => void persist().then(async (saved) => {
-                const campaign = await saveCampaign({ name: saved.name, messageId: null, audience: "subscribed", lookbackDays: null, savedSegmentId: saved.id });
+                const campaign = await saveCampaign({ name: saved.name, channel: "email", messageId: null, smsId: "", audience: "subscribed", lookbackDays: null, savedSegmentId: saved.id });
                 router.push(`/admin/marketing/campaigns/${campaign.id}`);
               }).catch((error: Error) => toast(error.message))}
             >

@@ -11,9 +11,12 @@ import { FLOW_TRIGGERS, TRIGGER_WINDOWS, createEmail, createSms, deleteFlow, ema
 import { getOrderSessionVersion, subscribeOrderSession } from "@/data/mock/order-session";
 import { getPeopleVersion, subscribePeople } from "@/data/mock/people-session";
 import { customerCountLabel, timedTrigger, triggerAudienceCount } from "@/data/mock/trigger-audience";
-import { countCustomerSegment, customerSegmentDetail, listCustomerSegments, type CustomerSegment } from "@/lib/marketing/customer-segments";
+import { listCustomerSegments, type CustomerSegment } from "@/lib/marketing/customer-segments";
 import { SimulationPanel } from "@/components/admin/marketing/simulation-panel";
+import { loadFlowInsights, loadMailStats, rate, type MailStepStats } from "@/data/live/email-delivery";
+import { getStoreIdentity, getStoreIdentityVersion, subscribeStoreIdentity } from "@/data/live/store-identity";
 import { cn } from "@/lib/cn";
+import { formatInteger, formatMoney0 } from "@/lib/formatting/money";
 
 const clearInput = { backgroundColor: "transparent", color: "#303030" } as const;
 const inputClass = "mt-1 h-[34px] w-full rounded-[10px] border border-[#c9c9c9] bg-white px-3 font-normal";
@@ -46,7 +49,7 @@ const LIBRARY = [
   { title: "לוגיקה", items: [
     { kind: "cond" as const, name: "פיצול תנאי", detail: "מסלול כן ומסלול לא", color: "#b45309" },
     { kind: "both" as const, name: "שני מסלולים", detail: "כולם מקבלים גם מייל וגם SMS", color: "#5b3fc4" },
-    { kind: "ab" as const, name: "בדיקת A/B", detail: "חלוקת הקהל לשני מסלולים", color: "#0f766e" },
+    { kind: "ab" as const, name: "בדיקת A/B", detail: "כל לקוח נכנס באקראי לאחד משני מסלולים", color: "#0f766e" },
     { kind: "end" as const, name: "סיום", detail: "עצירת המסלול", color: "#991b1b" },
   ] },
 ];
@@ -55,8 +58,8 @@ const FIELDS = [
   { id: "subscribed", label: "מנוי לדיוור", kind: "bool" },
   { id: "opened", label: "פתח את המייל הקודם", kind: "bool" },
   { id: "clicked", label: "לחץ על קישור", kind: "bool" },
-  { id: "in_cart", label: "יש מוצר בעגלה", kind: "bool" },
-  { id: "paid", label: "שילם", kind: "bool" },
+  { id: "in_cart", label: "העגלה עדיין פתוחה", kind: "bool" },
+  { id: "paid", label: "קנה מאז שנכנס לאוטומציה", kind: "bool" },
   { id: "orders", label: "מספר הזמנות", kind: "number" },
   { id: "spent", label: "סכום רכישות", kind: "number" },
   { id: "segment", label: "נמצא בפלח", kind: "text" },
@@ -281,6 +284,45 @@ function runClick(action: () => void) {
   action();
 }
 
+const SENDING_BRANCH: Record<Branch, string> = { yes: "y", no: "n", a: "a", b: "b", mail: "m", phone: "p" };
+
+type PathStats = { waiting: Map<string, number>; branches: Map<string, Record<string, number>> };
+
+function PathResult({ kind, stepKey, paths }: { kind: "cond" | "ab"; stepKey: string | null; paths: PathStats | undefined }) {
+  if (!stepKey || !paths) return null;
+  const split = paths.branches.get(stepKey) ?? {};
+  const waiting = paths.waiting.get(stepKey) ?? 0;
+  const [first, second] = kind === "cond" ? [["כן", split.yes ?? 0], ["לא", split.no ?? 0]] as const : [["A", split.a ?? 0], ["B", split.b ?? 0]] as const;
+  if (!first[1] && !second[1] && !waiting) return null;
+  return (
+    <span className="mt-0.5 block text-[12px] text-[#4a4a4a]" dir="rtl">
+      {first[1] || second[1] ? `${first[0]} ${formatInteger(first[1])} · ${second[0]} ${formatInteger(second[1])}` : ""}
+      {waiting ? `${first[1] || second[1] ? " · " : ""}${formatInteger(waiting)} ממתינים כאן` : ""}
+    </span>
+  );
+}
+
+/** The key the server stores for each step: 1-based positions joined by branch letters, e.g. "2y1". */
+function stepKeyOf(path: Path) {
+  let key = "";
+  for (const part of path) {
+    if (typeof part === "number") key += String(part + 1);
+    else if (SENDING_BRANCH[part]) key += SENDING_BRANCH[part];
+    else return null;
+  }
+  return key;
+}
+
+function StepResult({ stats, sms }: { stats: MailStepStats | undefined; sms?: boolean }) {
+  if (!stats || !stats.sent) return null;
+  return (
+    <span className="mt-0.5 block text-[12px] text-[#4a4a4a]" dir="rtl">
+      נשלחו {formatInteger(stats.sent)} · {sms ? `נמסרו ${rate(stats.delivered, stats.sent)}` : `פתיחה ${rate(stats.opened, stats.sent)}`} · הקלקה {rate(stats.clicked, stats.sent)}
+      {stats.revenue ? ` · ${formatMoney0(stats.revenue)}` : ""}
+    </span>
+  );
+}
+
 function FlowLane({
   steps,
   parent,
@@ -290,6 +332,8 @@ function FlowLane({
   onReplace,
   onRemove,
   onDropPayload,
+  results,
+  paths,
 }: {
   steps: FlowStep[];
   parent: Path;
@@ -299,6 +343,8 @@ function FlowLane({
   onReplace: (path: Path) => void;
   onRemove: (path: Path) => void;
   onDropPayload: (parent: Path, index: number, payload: string) => void;
+  results?: Map<string, MailStepStats>;
+  paths?: PathStats;
 }) {
   const endAt = steps.findIndex((step) => step.type === "end");
   return (
@@ -323,6 +369,8 @@ function FlowLane({
               <span className="min-w-0 flex-1">
                 <span className="block text-[12px] text-[#616161]">{summary(step).title}</span>
                 <b className="block truncate text-sm">{summary(step).detail}</b>
+                {step.type === "email" || step.type === "sms" ? <StepResult stats={results?.get(stepKeyOf(path) ?? "")} sms={step.type === "sms"} /> : null}
+                {step.type === "cond" || step.type === "ab" ? <PathResult kind={step.type} stepKey={stepKeyOf(path)} paths={paths} /> : null}
               </span>
               <span className="flex shrink-0 items-center gap-1" onPointerDown={(event) => event.stopPropagation()}>
                 <button type="button" onClick={(event) => { event.stopPropagation(); onReplace(path); }} className="h-7 rounded-lg border-0 bg-[#f1f1f1] px-2.5 text-[12px] font-semibold text-[#1a1a1a] hover:bg-[#e6e6e6]">החלפה</button>
@@ -340,7 +388,7 @@ function FlowLane({
                     <div key={lane.key} className="flex flex-col items-center">
                       <div className="h-3 w-px bg-[#c9c9c9]" />
                       <div className="mb-1 rounded-full px-2.5 py-0.5 text-[12px] font-bold" style={{ color: lane.tone, background: lane.wash }}>{lane.label}</div>
-                      <FlowLane steps={childList(step, lane.key) ?? []} parent={[...path, lane.key]} selected={selected} onAdd={onAdd} onSelect={onSelect} onReplace={onReplace} onRemove={onRemove} onDropPayload={onDropPayload} />
+                      <FlowLane steps={childList(step, lane.key) ?? []} parent={[...path, lane.key]} selected={selected} onAdd={onAdd} onSelect={onSelect} onReplace={onReplace} onRemove={onRemove} onDropPayload={onDropPayload} results={results} paths={paths} />
                     </div>
                   ))}
                 </div>
@@ -387,6 +435,27 @@ export function AutomationEditorScreen({ flowId }: { flowId: number }) {
   const [simulate, setSimulate] = useState(false);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [leaving, setLeaving] = useState(false);
+  const [results, setResults] = useState<Map<string, MailStepStats>>();
+  const [paths, setPaths] = useState<PathStats>();
+  useSyncExternalStore(subscribeStoreIdentity, getStoreIdentityVersion, getStoreIdentityVersion);
+  const storeId = getStoreIdentity().storeId;
+  useEffect(() => {
+    if (!storeId) return;
+    let live = true;
+    void loadMailStats(30).then((stats) => {
+      const flow = stats?.flows.find((item) => item.flowId === String(flowId));
+      if (live) setResults(new Map((flow?.steps ?? []).map((item) => [item.stepKey, item])));
+    });
+    void loadFlowInsights(30).then((insights) => {
+      if (!live || !insights) return;
+      const prefix = `${flowId}:`;
+      const own = <T,>(source: Map<string, T>) => new Map([...source].filter(([key]) => key.startsWith(prefix)).map(([key, value]) => [key.slice(prefix.length), value]));
+      setPaths({ waiting: own(insights.waiting), branches: own(insights.branches) });
+    });
+    return () => {
+      live = false;
+    };
+  }, [storeId, flowId]);
   if (bound !== flowId) {
     setBound(flowId);
     setDraft(baseline);
@@ -519,7 +588,7 @@ export function AutomationEditorScreen({ flowId }: { flowId: number }) {
             </span>
             <button type="button" onClick={(event) => { event.stopPropagation(); setSelected({ kind: "trigger" }); }} className="h-7 shrink-0 rounded-lg border-0 bg-[#f1f1f1] px-2.5 text-[12px] font-semibold text-[#1a1a1a] hover:bg-[#e6e6e6]">{needsTrigger ? "בחירה" : "החלפה"}</button>
           </div>
-          <FlowLane steps={draft.steps} parent={[]} selected={selected} onAdd={requestAdd} onSelect={(path) => { if (getStep(draft.steps, path)?.type === "both") return; setSelected({ kind: "step", path }); }} onReplace={(path) => setSelected({ kind: "replace", path })} onRemove={removeStep} onDropPayload={dropAt} />
+          <FlowLane results={results} paths={paths} steps={draft.steps} parent={[]} selected={selected} onAdd={requestAdd} onSelect={(path) => { if (getStep(draft.steps, path)?.type === "both") return; setSelected({ kind: "step", path }); }} onReplace={(path) => setSelected({ kind: "replace", path })} onRemove={removeStep} onDropPayload={dropAt} />
         </div>
       </div>
       <div className={cn("pointer-events-none fixed bottom-5 z-30 flex justify-center px-4", narrow ? "inset-x-0" : navCollapsed ? "right-[52px] left-1.5" : "right-60 left-1.5")}>
@@ -670,10 +739,10 @@ function StepEditor({ step, onChange, onDelete, onEditEmail, onCreateEmail, onEd
         <label className="text-sm font-semibold">
           אחוז למסלול A
           <input value={String(step.percent)} onChange={(event) => { const percent = Math.min(99, Math.max(1, Number(event.target.value.replace(/[^\d]/g, "")) || 1)); onChange({ ...step, percent }); }} className={inputClass} />
-          <span className="mt-1 block font-normal text-[#4a4a4a]">מסלול B מקבל {100 - step.percent}%.</span>
+          <span className="mt-1 block font-normal text-[#4a4a4a]">מסלול B מקבל {100 - step.percent}%. כל לקוח נכנס באקראי למסלול אחד ונשאר בו, והתוצאות של כל מסלול מופיעות על השלבים שלו.</span>
         </label>
       ) : null}
-      {step.type === "end" ? <p className="m-0 text-sm text-[#4a4a4a]">המסלול נעצר כאן. לא מתווספים שלבים אחרי הסיום.</p> : null}
+      {step.type === "end" ? <p className="m-0 text-sm text-[#4a4a4a]">הלקוח יוצא מהאוטומציה כאן ולא מקבל את השלבים שאחרי. בתוך מסלול מייל או SMS של «שני מסלולים» נעצר רק אותו מסלול.</p> : null}
       {step.type === "email" || step.type === "sms" ? null : <button type="button" onClick={() => onCommit(step)} className="h-11 w-full rounded-2xl border-0 bg-[#1a1a1a] text-sm font-semibold text-white">אישור</button>}
       <button type="button" onClick={onDelete} className="flex h-9 w-full items-center justify-center gap-2 rounded-xl border-0 bg-transparent text-sm font-semibold text-[#6b6b6b] hover:bg-[#f6f6f6] hover:text-[#1a1a1a]">
         <Icon name="trash" size={15} strokeWidth={1.6} />
@@ -765,54 +834,35 @@ function Library({ onConfirm }: { onConfirm: (kind: StepKind) => void }) {
 function TriggerDialog({ trigger, lookback, onClose, onConfirm }: { trigger: string; lookback?: number; onClose: () => void; onConfirm: (trigger: string, lookback: number) => void }) {
   const [picked, setPicked] = useState(trigger === "בחרו טריגר" ? "" : trigger);
   const [range, setRange] = useState(false);
-  const [segments, setSegments] = useState<CustomerSegment[]>([]);
-  useEffect(() => {
-    let alive = true;
-    listCustomerSegments().then((rows) => { if (alive) setSegments(rows); }).catch(() => { if (alive) setSegments([]); });
-    return () => { alive = false; };
-  }, []);
   return (
     <>
       <FlowWindow
         title="טריגר"
-        hint="אירוע רץ לבד. קהל הוא הודעה שאתם שולחים."
+        hint="האוטומציה מתחילה לבד לכל לקוח שהאירוע קורה לו."
         onClose={() => { if (!range) onClose(); }}
         footer={picked ? <button type="button" onClick={() => { if (timedTrigger(picked)) setRange(true); else onConfirm(picked, 0); }} className="h-11 w-full rounded-2xl border-0 bg-[#1a1a1a] text-sm font-semibold text-white">{timedTrigger(picked) ? "המשך לבחירת זמן" : "אישור"}</button> : null}
       >
         <div className="flex flex-col gap-4">
-          {(["אירוע", "קהל"] as const).map((group) => (
-            <div key={group}>
-              <div className="mb-1.5 text-[12px] font-bold text-[#616161]">{group === "אירוע" ? "אירועים" : "קהלים"}</div>
-              <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
-                {FLOW_TRIGGERS.filter((item) => item.group === group).map((item) => {
-                  const active = picked === item.label;
-                  return (
-                    <button key={item.id} type="button" onClick={() => setPicked(item.label)} className="flex w-full items-center gap-2.5 border-0 border-b border-[#f3f3f3] px-3 py-2.5 text-start last:border-b-0" style={{ background: active ? "#f7f7f7" : "#fff" }}>
-                      <span className="grid size-4 shrink-0 place-items-center rounded-full" style={{ boxShadow: active ? "inset 0 0 0 5px #1a1a1a" : "inset 0 0 0 1.5px #c9c9c9" }} />
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate text-sm">{item.label}</b>
-                        <span className="block truncate text-[12px] text-[#616161]">{item.detail}</span>
-                      </span>
-                      <span className="shrink-0 text-[12px] font-semibold text-[#1a1a1a]">{triggerAudienceCount(item.label, timedTrigger(item.label) ? (lookback ?? 0) : 0)}</span>
-                    </button>
-                  );
-                })}
-                {group === "קהל" ? segments.map((segment) => {
-                  const active = picked === segment.name;
-                  return (
-                    <button key={segment.id} type="button" onClick={() => setPicked(segment.name)} className="flex w-full items-center gap-2.5 border-0 border-b border-[#f3f3f3] px-3 py-2.5 text-start last:border-b-0" style={{ background: active ? "#f7f7f7" : "#fff" }}>
-                      <span className="grid size-4 shrink-0 place-items-center rounded-full" style={{ boxShadow: active ? "inset 0 0 0 5px #1a1a1a" : "inset 0 0 0 1.5px #c9c9c9" }} />
-                      <span className="min-w-0 flex-1">
-                        <b className="block truncate text-sm">{segment.name}</b>
-                        <span className="block truncate text-[12px] text-[#616161]">{customerSegmentDetail(segment)}</span>
-                      </span>
-                      <span className="shrink-0 text-[12px] font-semibold text-[#1a1a1a]">{segment.source === "quiz" ? "שאלון" : countCustomerSegment(segment)}</span>
-                    </button>
-                  );
-                }) : null}
-              </div>
-            </div>
-          ))}
+          <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
+            {FLOW_TRIGGERS.filter((item) => item.group === "אירוע").map((item) => {
+              const soon = item.id === "browse";
+              const active = !soon && picked === item.label;
+              return (
+                <button key={item.id} type="button" disabled={soon} onClick={() => setPicked(item.label)} className="flex w-full items-center gap-2.5 border-0 border-b border-[#f3f3f3] px-3 py-2.5 text-start last:border-b-0 disabled:cursor-default" style={{ background: active ? "#f7f7f7" : "#fff", opacity: soon ? 0.55 : 1 }}>
+                  <span className="grid size-4 shrink-0 place-items-center rounded-full" style={{ boxShadow: active ? "inset 0 0 0 5px #1a1a1a" : "inset 0 0 0 1.5px #c9c9c9" }} />
+                  <span className="min-w-0 flex-1">
+                    <b className="block truncate text-sm">{item.label}</b>
+                    <span className="block truncate text-[12px] text-[#616161]">{soon ? "בקרוב. צפייה במוצר עוד לא מזוהה לפי לקוח" : item.detail}</span>
+                  </span>
+                  {soon ? null : <span className="shrink-0 text-[12px] font-semibold text-[#1a1a1a]">{triggerAudienceCount(item.label, timedTrigger(item.label) ? (lookback ?? 0) : 0)}</span>}
+                </button>
+              );
+            })}
+          </div>
+          <p className="m-0 text-[13px] leading-5 text-[#616161]">
+            רוצים לשלוח הודעה אחת לכל הלקוחות, למנויים או לפלח?{" "}
+            <Link href="/admin/marketing/campaigns" className="font-semibold text-[#1a1a1a]">יוצרים קמפיין</Link>
+          </p>
         </div>
       </FlowWindow>
       {range && picked ? <RangeDialog label={picked} lookback={lookback} onClose={() => setRange(false)} onConfirm={(days) => onConfirm(picked, days)} /> : null}
@@ -884,7 +934,7 @@ function ConditionEditor({ step, onChange }: { step: Extract<FlowStep, { type: "
           <button key={item.id} type="button" onClick={() => write(rules.length ? rules : [{ field: "subscribed", op: "is", value: "yes" }], item.id)} className="h-[30px] rounded-[10px] border-0 px-3 text-sm font-semibold" style={{ background: match === item.id ? "#1a1a1a" : "#ebebeb", color: match === item.id ? "#fff" : "#1a1a1a" }}>{item.label}</button>
         ))}
       </div>
-      <p className="m-0 text-[13px] leading-5 text-[#4a4a4a]">{match === "all" ? "כל התנאים צריכים להתקיים כדי להיכנס למסלול אם כן." : "מספיק שאחד מהתנאים מתקיים כדי להיכנס למסלול אם כן."}</p>
+      <p className="m-0 text-[13px] leading-5 text-[#4a4a4a]">{match === "all" ? "כל התנאים צריכים להתקיים כדי להיכנס למסלול כן." : "מספיק שאחד מהתנאים מתקיים כדי להיכנס למסלול כן."} התנאי נבדק ברגע שהלקוח מגיע אליו, אחרי ההמתנות שלפניו. כדי לבדוק אם נפתח מייל, שימו המתנה בין המייל לתנאי.</p>
       {rules.map((rule, index) => {
         const field = fieldOf(rule.field);
         const ops = opsFor(field.kind);

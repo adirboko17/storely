@@ -20,6 +20,16 @@ export function createSupabaseAuthClient(): SupabaseClient {
   });
 }
 
+/** Anonymous client for public RPCs that check their own token or signature. */
+export function createSupabasePublicClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) throw new Error("Supabase URL and publishable key are required");
+  return createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  });
+}
+
 /** User-scoped client for queries. Never call supabase.auth on the returned client. */
 export function createSupabaseUserClient(accessToken: string): SupabaseClient {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

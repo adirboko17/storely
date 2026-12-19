@@ -121,6 +121,12 @@ export function submitStoreQuiz(
     phone?: string;
     answers: { questionId: string; choiceId: string }[];
     marketingConsent: boolean;
+    smsConsent?: boolean;
+    details?: {
+      products?: { title: string; path: string }[];
+      answers?: { question: string; answer: string }[];
+      pregnancyWeek?: number | null;
+    };
   },
 ) {
   return storefrontRpc(input, "submit_store_quiz", {
@@ -129,5 +135,7 @@ export function submitStoreQuiz(
     phone: input.phone ?? "",
     answers: input.answers,
     marketing_consent: input.marketingConsent,
+    sms_consent: input.smsConsent ?? false,
+    details: input.details ?? {},
   });
 }

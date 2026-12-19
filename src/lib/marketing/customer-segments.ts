@@ -158,6 +158,39 @@ export async function listQuizResponses(): Promise<QuizResponse[]> {
   }));
 }
 
+export type CustomerQuizDetails = {
+  updatedAt: string;
+  marketingConsent: boolean;
+  answers: { question: string; answer: string }[];
+  products: string[];
+  pregnancyWeek: number | null;
+};
+
+export async function loadCustomerQuiz(email: string): Promise<CustomerQuizDetails | null> {
+  const address = email.trim().toLowerCase();
+  if (!address) return null;
+  const supabase = createSupabaseBrowserClient();
+  const { data, error } = await supabase
+    .from("store_quiz_responses")
+    .select("details, marketing_consent, updated_at")
+    .eq("store_id", storeId())
+    .eq("email", address)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  if (!data) return null;
+  const row = data as { details: unknown; marketing_consent: boolean; updated_at: string };
+  const details = row.details && typeof row.details === "object" ? row.details as Record<string, unknown> : {};
+  const answers = Array.isArray(details.answers) ? details.answers as Array<{ question?: unknown; answer?: unknown }> : [];
+  const products = Array.isArray(details.products) ? details.products as Array<{ title?: unknown }> : [];
+  return {
+    updatedAt: row.updated_at,
+    marketingConsent: row.marketing_consent === true,
+    answers: answers.flatMap((item) => typeof item.question === "string" && typeof item.answer === "string" ? [{ question: item.question, answer: item.answer }] : []),
+    products: products.flatMap((item) => typeof item.title === "string" && item.title ? [item.title] : []),
+    pregnancyWeek: typeof details.pregnancyWeek === "number" ? details.pregnancyWeek : null,
+  };
+}
+
 export async function saveQuizSegment(input: { id?: string | null; name: string; answers: QuizAnswer[] }) {
   const name = input.name.trim();
   const answers = input.answers.filter((answer) => answer.questionId && answer.choiceId);
