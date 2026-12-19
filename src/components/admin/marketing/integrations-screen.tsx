@@ -4,6 +4,8 @@ import { useState, useSyncExternalStore } from "react";
 import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { Icon } from "@/components/ui/icon";
+import { getStoreIdentity } from "@/data/live/store-identity";
+import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   EVENT_LABELS,
   INTEGRATIONS,
@@ -22,6 +24,23 @@ const GROUPS = [
   ["קוד מותאם", "לכלים שאין להם אינטגרציה מוכנה", "קוד"],
 ] as const;
 
+type MetaCapi = { tokenSaved: boolean; sent24h: number; pending: number; failed24h: number; lastError: string | null };
+
+async function metaRpc(fn: "store_meta_capi" | "save_store_meta_token" | "clear_store_meta_token", args: Record<string, unknown> = {}) {
+  const storeId = getStoreIdentity().storeId;
+  if (!storeId) throw new Error("החנות לא נטענה");
+  const { data, error } = await createSupabaseBrowserClient().rpc(fn, { target_store: storeId, ...args });
+  if (error) throw new Error(error.message);
+  const row = (data ?? {}) as Partial<MetaCapi>;
+  return {
+    tokenSaved: row.tokenSaved === true,
+    sent24h: Number(row.sent24h) || 0,
+    pending: Number(row.pending) || 0,
+    failed24h: Number(row.failed24h) || 0,
+    lastError: typeof row.lastError === "string" ? row.lastError : null,
+  };
+}
+
 export function IntegrationsScreen() {
   const { toast } = useAdmin();
   useSyncExternalStore(subscribeMarketing, getMarketingVersion, () => 0);
@@ -30,6 +49,9 @@ export function IntegrationsScreen() {
   const [openKey, setOpenKey] = useState<string | null>(null);
   const [draft, setDraft] = useState<IntegrationState>({ id: "", token: "", events: [0, 1, 2, 3, 4], consent: true, head: "", body: "" });
   const [error, setError] = useState("");
+  const [metaToken, setMetaToken] = useState("");
+  const [metaCapi, setMetaCapi] = useState<MetaCapi | null>(null);
+  const [saving, setSaving] = useState(false);
   const needle = query.trim().toLowerCase();
   const visible = INTEGRATIONS.filter((item) => !needle || `${item.name} ${item.detail}`.toLowerCase().includes(needle));
   const live = visible.filter((item) => connected[item.key]);
@@ -39,11 +61,14 @@ export function IntegrationsScreen() {
     const item = connected[key];
     setDraft(item ? { ...item, events: [...item.events] } : { id: "", token: "", events: [0, 1, 2, 3, 4], consent: true, head: "", body: "" });
     setError("");
+    setMetaToken("");
+    setMetaCapi(null);
     setOpenKey(key);
+    if (key === "meta") void metaRpc("store_meta_capi").then(setMetaCapi).catch(() => setMetaCapi(null));
   }
 
-  function save() {
-    if (!current || !openKey) return;
+  async function save() {
+    if (!current || !openKey || saving) return;
     if (current.key === "code") {
       if (!draft.head.trim() && !draft.body.trim()) {
         setError("הוסיפו קוד באחד השדות");
@@ -55,7 +80,21 @@ export function IntegrationsScreen() {
       return;
     }
     const wasOn = Boolean(connected[openKey]);
-    saveIntegration(openKey, draft);
+    if (openKey === "meta" && metaToken.trim()) {
+      setSaving(true);
+      try {
+        setMetaCapi(await metaRpc("save_store_meta_token", { access_token: metaToken.trim() }));
+      } catch (problem) {
+        const message = problem instanceof Error ? problem.message : "שמירת אסימון הגישה נכשלה";
+        setError(message);
+        toast(message);
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    saveIntegration(openKey, { ...draft, token: "" });
+    setMetaToken("");
     setOpenKey(null);
     toast(wasOn ? "ההגדרות נשמרו" : `${current.name} חובר בהצלחה`);
   }
@@ -125,6 +164,21 @@ export function IntegrationsScreen() {
                 <input dir="ltr" value={draft.id} onChange={(event) => { setDraft({ ...draft, id: event.target.value.trim() }); setError(""); }} placeholder={current.placeholder} className="mt-1 h-[34px] w-full rounded-[10px] border bg-white px-3 text-end font-normal" style={{ borderColor: error ? "#e51c00" : "#c9c9c9" }} />
               </label>
             )}
+            {current.key === "meta" ? (
+              <>
+                <label className="mt-3 block text-sm font-semibold">אסימון גישה (Conversions API)
+                  <input type="password" dir="ltr" autoComplete="new-password" spellCheck={false} value={metaToken} onChange={(event) => { setMetaToken(event.target.value.trim()); setError(""); }} placeholder={metaCapi?.tokenSaved ? "שמור · להחלפה הדביקו אסימון חדש" : "EAA..."} className="mt-1 h-[34px] w-full rounded-[10px] border border-[#c9c9c9] bg-white px-3 text-end font-normal" />
+                </label>
+                <div className="mt-1 text-[13px] leading-5 text-[#4a4a4a]">
+                  {metaCapi == null
+                    ? "בודקים את החיבור לשרת של Meta"
+                    : !metaCapi.tokenSaved
+                      ? "בלי אסימון, רק הדפדפן שולח אירועים. עם אסימון, Storely שולח אותם גם מהשרת."
+                      : `האסימון שמור. ב-24 השעות האחרונות נשלחו ל-Meta ${metaCapi.sent24h} אירועים${metaCapi.pending ? `, ${metaCapi.pending} ממתינים` : ""}${metaCapi.failed24h ? `, ${metaCapi.failed24h} נכשלו` : ""}.`}
+                </div>
+                {metaCapi?.lastError ? <div dir="auto" className="mt-1 text-[13px] text-[#8e1f0b]">שגיאה אחרונה מ-Meta: {metaCapi.lastError}</div> : null}
+              </>
+            ) : null}
             {error ? <div className="mt-1 text-[13px] text-[#8e1f0b]">{error}</div> : null}
             {current.events ? (
               <div className="mt-3 flex flex-col gap-1.5">
@@ -135,9 +189,9 @@ export function IntegrationsScreen() {
             ) : null}
             <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.consent} onChange={(event) => setDraft({ ...draft, consent: event.target.checked })} className="size-4 accent-[#303030]" />כבוד להסכמת עוגיות</label>
             <div className="mt-4 flex justify-end gap-2">
-              {connected[openKey] ? <button type="button" className="h-[30px] rounded-[10px] border-0 bg-white px-3 text-sm font-semibold text-[#8e1f0b] shadow-[0_0_0_1px_#d4d4d4]" onClick={() => { disconnectIntegration(openKey); setOpenKey(null); toast(`${current.name} נותק`); }}>ניתוק</button> : null}
+              {connected[openKey] ? <button type="button" className="h-[30px] rounded-[10px] border-0 bg-white px-3 text-sm font-semibold text-[#8e1f0b] shadow-[0_0_0_1px_#d4d4d4]" onClick={() => { if (openKey === "meta") void metaRpc("clear_store_meta_token").catch(() => toast("מחיקת אסימון הגישה נכשלה")); disconnectIntegration(openKey); setOpenKey(null); toast(`${current.name} נותק`); }}>ניתוק</button> : null}
               <button type="button" className={softButton} onClick={() => setOpenKey(null)}>ביטול</button>
-              <button type="button" className={darkButton} onClick={save}>{connected[openKey] ? "שמירה" : "חיבור"}</button>
+              <button type="button" className={darkButton} disabled={saving} onClick={() => void save()}>{saving ? "שומרים" : connected[openKey] ? "שמירה" : "חיבור"}</button>
             </div>
           </div>
         </div>
