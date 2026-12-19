@@ -69,6 +69,8 @@ export const EMAIL_VARS = [
   { token: "{quiz_product}", label: "המוצר שהומלץ בשאלון", detail: "המוצר הראשון שהשאלון המליץ לו" },
   { token: "{quiz_products}", label: "כל המוצרים מהשאלון", detail: "כל המוצרים שהשאלון המליץ, מופרדים בפסיק" },
   { token: "{quiz_answers}", label: "התשובות בשאלון", detail: "כל שאלה והתשובה שבחר, שורה לכל שאלה" },
+  { token: "{pregnancy_week}", label: "שבוע ההריון", detail: "השבוע שהלקוחה נמצאת בו ביום השליחה, למשל 30" },
+  { token: "{baby_age}", label: "גיל התינוק", detail: "כמה זמן עבר מהלידה, למשל «שבועיים» או «3 חודשים»" },
 ] as const;
 
 export type MarketingEmail = {
@@ -116,9 +118,6 @@ export const INTEGRATIONS = [
   { key: "code", name: "קוד מותאם אישית", sub: "סקריפטים ל-head ול-body", cat: "קוד", mark: "</>", color: "#303030", detail: "הוספת סקריפטים לכל עמודי החנות.", idLabel: "קוד", placeholder: "", pattern: /./, error: "", events: false },
 ] as const;
 
-const email = (subject: string, preview: string, body: string): FlowStep => ({ type: "email", subject, preview, body });
-const sms = (text: string): FlowStep => ({ type: "sms", text });
-
 export const FLOW_TRIGGERS = [
   { id: "cart", group: "אירוע", label: "הלקוח נטש עגלה", detail: "עגלה מלאה שלא הפכה להזמנה" },
   { id: "checkout", group: "אירוע", label: "התחיל תשלום ולא סיים", detail: "הגיע לקופה ולא שילם" },
@@ -128,6 +127,8 @@ export const FLOW_TRIGGERS = [
   { id: "created", group: "אירוע", label: "לקוח חדש נוצר", detail: "הרשמה או הזמנה ראשונה" },
   { id: "browse", group: "אירוע", label: "צפה במוצר ולא קנה", detail: "עניין במוצר בלי רכישה" },
   { id: "winback", group: "אירוע", label: "לא קנה X ימים", detail: "לקוח שקט שכדאי להחזיר" },
+  { id: "pregnancy", group: "אירוע", label: "הגיעה לשבוע הריון", detail: "לפי שבוע ההריון שנמסר בקופה או בשאלון" },
+  { id: "born", group: "אירוע", label: "אחרי הלידה", detail: "לפי תאריך הלידה, או התאריך המשוער אם עוד לא נמסר" },
   { id: "all", group: "קהל", label: "כל הלקוחות", detail: "מבצע, עדכון או הודעה לכל הרשימה" },
   { id: "subs", group: "קהל", label: "כל המנויים לדיוור", detail: "רק מי שאישר לקבל דיוור" },
   { id: "fresh", group: "קהל", label: "פלח: לקוחות חדשים", detail: "לקוחות שהצטרפו בתקופה שתבחרו" },
@@ -148,8 +149,30 @@ export function triggerByLabel(label: string) {
   return FLOW_TRIGGERS.find((item) => item.label === label) ?? null;
 }
 
+export const BABY_TRIGGERS = new Set(["pregnancy", "born"]);
+
+export function babyTrigger(label: string) {
+  const trigger = triggerByLabel(label);
+  return trigger ? BABY_TRIGGERS.has(trigger.id) : false;
+}
+
+export function babyAgeLabel(days: number) {
+  if (days === 7) return "שבוע";
+  if (days === 14) return "שבועיים";
+  if (days === 30) return "חודש";
+  if (days === 60) return "חודשיים";
+  if (days === 365) return "שנה";
+  if (days === 730) return "שנתיים";
+  if (days % 365 === 0) return `${days / 365} שנים`;
+  if (days % 30 === 0) return `${days / 30} חודשים`;
+  if (days % 7 === 0) return `${days / 7} שבועות`;
+  return days === 1 ? "יום" : `${days} ימים`;
+}
+
 export function triggerTitle(label: string, lookback?: number) {
   const trigger = triggerByLabel(label);
+  if (trigger?.id === "pregnancy") return lookback ? `הגיעה לשבוע ${lookback} בהריון` : "הגיעה לשבוע הריון";
+  if (trigger?.id === "born") return lookback ? `${babyAgeLabel(lookback)} אחרי הלידה` : "אחרי הלידה";
   if (trigger?.id === "winback") return lookback ? `לא קנה ${lookback === 1 ? "יום" : `${lookback} ימים`}` : "לא קנה X ימים";
   if (trigger && TIMED_TRIGGERS.has(trigger.id)) return `${trigger.label} · ${lookbackLabel(lookback)}`;
   return trigger?.label ?? label;
@@ -169,14 +192,6 @@ export function lookbackPhrase(days?: number) {
   if (label === "3 חודשים") return "ב-3 החודשים האחרונים";
   return `ב-${label} האחרונים`;
 }
-
-const TEMPLATES: Array<Omit<Flow, "id" | "on" | "stats"> & { key: string }> = [
-  { key: "cart", name: "עגלה נטושה", trigger: "הלקוח נטש עגלה", steps: [{ type: "wait", value: "1", unit: "שעות" }, email("שכחתם משהו בעגלה?", "המוצרים שבחרתם עדיין מחכים", "היי {first_name}, שמרנו את העגלה."), { type: "wait", value: "1", unit: "ימים" }, sms("היי {first_name}, העגלה שלך עדיין מחכה. 10% הנחה: {checkout_url}")] },
-  { key: "welcome", name: "סדרת ברוכים הבאים", trigger: "לקוח נרשם לדיוור", steps: [email("ברוכים הבאים ל-Storely", "10% הנחה לרכישה הראשונה", "שמחים שהצטרפתם."), { type: "wait", value: "3", unit: "ימים" }, email("הסיפור שמאחורי הסטודיו", "איך נולד כל ספל", "רצינו לשתף איך אנחנו עובדים.")] },
-  { key: "thanks", name: "תודה על הרכישה", trigger: "הזמנה שולמה", steps: [{ type: "wait", value: "2", unit: "שעות" }, email("תודה על ההזמנה", "ההזמנה שלכם בדרך", "אנחנו כבר אורזים אותה."), { type: "wait", value: "7", unit: "ימים" }, email("איך היה?", "נשמח לביקורת", "נקדיש דקה לביקורת על המוצר.")] },
-  { key: "campaign", name: "מבצע לקהל", trigger: "כל הלקוחות", steps: [email("מבצע חדש בחנות", "רק להשבוע", "היי {first_name}, יש לנו מבצע חדש.")] },
-  { key: "winback", name: "החזרת לקוח", trigger: "לא קנה X ימים", steps: [email("התגעגענו", "מתנה לחזרה", "היי {first_name}, עבר זמן מאז הקנייה האחרונה."), { type: "wait", value: "3", unit: "ימים" }, sms("היי {first_name}, מחכים לך עם הטבה.")] },
-];
 
 type Snapshot = {
   version: number;
@@ -253,30 +268,36 @@ export function deleteFlow(id: number) {
   publish({ ...current, flows: current.flows.filter((flow) => flow.id !== id) });
 }
 
-export function createFlow(template: "cart" | "welcome" | "thanks" | "campaign" | "winback" | "blank") {
-  const source = TEMPLATES.find((item) => item.key === template);
-  const id = Math.max(0, ...current.flows.map((flow) => flow.id)) + 1;
-  const seeded = absorbLegacyEmails(
-    [{
-      id,
-      name: source?.name ?? "אוטומציה חדשה",
-      trigger: source?.trigger ?? "בחרו טריגר",
-      on: false,
-      steps: source ? source.steps.map((step) => structuredClone(step)) : [],
-      stats: null,
-    }],
-    current.emails.map((email) => structuredClone(email)),
-    current.sms.map((message) => structuredClone(message)),
-  );
-  const flow = seeded.flows[0] ?? {
-    id,
+export function createFlow() {
+  const flow: Flow = {
+    id: Math.max(0, ...current.flows.map((item) => item.id)) + 1,
     name: "אוטומציה חדשה",
     trigger: "בחרו טריגר",
     on: false,
     steps: [],
     stats: null,
   };
-  publish({ ...current, emails: seeded.emails, sms: seeded.sms, flows: [flow, ...current.flows] });
+  publish({ ...current, flows: [flow, ...current.flows] });
+  return flow;
+}
+
+/** Adds a ready-made automation, off, together with the emails and SMS its steps point to. */
+export function installRecipe(bundle: { flow: Pick<Flow, "name" | "trigger" | "lookback" | "steps">; emails: MarketingEmail[]; sms: MarketingSms[] }) {
+  const flow: Flow = {
+    id: Math.max(0, ...current.flows.map((item) => item.id)) + 1,
+    name: bundle.flow.name,
+    trigger: bundle.flow.trigger,
+    ...(bundle.flow.lookback ? { lookback: bundle.flow.lookback } : {}),
+    on: false,
+    steps: bundle.flow.steps.map((step) => structuredClone(step)),
+    stats: null,
+  };
+  publish({
+    ...current,
+    emails: [...bundle.emails.map((item) => structuredClone(item)), ...current.emails],
+    sms: [...bundle.sms.map((item) => ({ ...item, text: item.text.slice(0, SMS_LIMIT) })), ...current.sms],
+    flows: [flow, ...current.flows],
+  });
   return flow;
 }
 

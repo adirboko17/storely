@@ -7,13 +7,13 @@ import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { SlicePending, useAdminSlice } from "@/components/admin/slice-pending";
 import { Icon } from "@/components/ui/icon";
 import { useUnsavedEditor } from "@/components/admin/shared/use-unsaved";
-import { FLOW_TRIGGERS, TRIGGER_WINDOWS, createEmail, createSms, deleteFlow, emailReady, getEmail, getFlow, getMarketingVersion, getSms, listEmails, listSms, lookbackPhrase, saveFlow, smsReady, subscribeMarketing, triggerTitle, type Flow, type FlowRule, type FlowStep } from "@/data/mock/marketing-session";
+import { FLOW_TRIGGERS, TRIGGER_WINDOWS, babyAgeLabel, babyTrigger, createEmail, createSms, deleteFlow, emailReady, getEmail, getFlow, getMarketingVersion, getSms, listEmails, listSms, lookbackPhrase, saveFlow, smsReady, subscribeMarketing, triggerByLabel, triggerTitle, type Flow, type FlowRule, type FlowStep } from "@/data/mock/marketing-session";
 import { getOrderSessionVersion, subscribeOrderSession } from "@/data/mock/order-session";
 import { getPeopleVersion, subscribePeople } from "@/data/mock/people-session";
 import { customerCountLabel, timedTrigger, triggerAudienceCount } from "@/data/mock/trigger-audience";
 import { listCustomerSegments, type CustomerSegment } from "@/lib/marketing/customer-segments";
 import { SimulationPanel } from "@/components/admin/marketing/simulation-panel";
-import { loadFlowInsights, loadMailStats, rate, type MailStepStats } from "@/data/live/email-delivery";
+import { babyReachCount, loadBabyAudience, loadFlowInsights, loadMailStats, rate, type BabyAudience, type MailStepStats } from "@/data/live/email-delivery";
 import { getStoreIdentity, getStoreIdentityVersion, subscribeStoreIdentity } from "@/data/live/store-identity";
 import { cn } from "@/lib/cn";
 import { formatInteger, formatMoney0 } from "@/lib/formatting/money";
@@ -60,6 +60,7 @@ const FIELDS = [
   { id: "clicked", label: "לחץ על קישור", kind: "bool" },
   { id: "in_cart", label: "העגלה עדיין פתוחה", kind: "bool" },
   { id: "paid", label: "קנה מאז שנכנס לאוטומציה", kind: "bool" },
+  { id: "quiz", label: "ענה על השאלון", kind: "bool" },
   { id: "orders", label: "מספר הזמנות", kind: "number" },
   { id: "spent", label: "סכום רכישות", kind: "number" },
   { id: "segment", label: "נמצא בפלח", kind: "text" },
@@ -583,7 +584,7 @@ export function AutomationEditorScreen({ flowId }: { flowId: number }) {
           <div role="button" tabIndex={0} onClick={() => setSelected({ kind: "trigger" })} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelected({ kind: "trigger" }); } }} className="flex w-full max-w-[440px] cursor-pointer items-center gap-3 rounded-2xl bg-white px-3 py-2.5 text-start" style={{ boxShadow: selected.kind === "trigger" ? "0 0 0 2px #1a1a1a" : "0 0 0 1px rgba(0,0,0,.08), 0 8px 20px rgba(0,0,0,.04)" }}>
             <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-[#111] text-[11px] font-bold text-white">ט</span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[12px] text-[#616161]">{needsTrigger ? "טריגר" : `טריגר · ${customerCountLabel(triggerAudienceCount(draft.trigger, draft.lookback ?? 0))}`}</span>
+              <span className="block text-[12px] text-[#616161]">{needsTrigger ? "טריגר" : babyTrigger(draft.trigger) ? "טריגר · נבדק כל בוקר" : `טריגר · ${customerCountLabel(triggerAudienceCount(draft.trigger, draft.lookback ?? 0))}`}</span>
               <b className="block truncate text-sm">{needsTrigger ? "בחרו טריגר" : triggerTitle(draft.trigger, draft.lookback)}</b>
             </span>
             <button type="button" onClick={(event) => { event.stopPropagation(); setSelected({ kind: "trigger" }); }} className="h-7 shrink-0 rounded-lg border-0 bg-[#f1f1f1] px-2.5 text-[12px] font-semibold text-[#1a1a1a] hover:bg-[#e6e6e6]">{needsTrigger ? "בחירה" : "החלפה"}</button>
@@ -834,13 +835,14 @@ function Library({ onConfirm }: { onConfirm: (kind: StepKind) => void }) {
 function TriggerDialog({ trigger, lookback, onClose, onConfirm }: { trigger: string; lookback?: number; onClose: () => void; onConfirm: (trigger: string, lookback: number) => void }) {
   const [picked, setPicked] = useState(trigger === "בחרו טריגר" ? "" : trigger);
   const [range, setRange] = useState(false);
+  const needsTime = (label: string) => timedTrigger(label) || babyTrigger(label);
   return (
     <>
       <FlowWindow
         title="טריגר"
         hint="האוטומציה מתחילה לבד לכל לקוח שהאירוע קורה לו."
         onClose={() => { if (!range) onClose(); }}
-        footer={picked ? <button type="button" onClick={() => { if (timedTrigger(picked)) setRange(true); else onConfirm(picked, 0); }} className="h-11 w-full rounded-2xl border-0 bg-[#1a1a1a] text-sm font-semibold text-white">{timedTrigger(picked) ? "המשך לבחירת זמן" : "אישור"}</button> : null}
+        footer={picked ? <button type="button" onClick={() => { if (needsTime(picked)) setRange(true); else onConfirm(picked, 0); }} className="h-11 w-full rounded-2xl border-0 bg-[#1a1a1a] text-sm font-semibold text-white">{needsTime(picked) ? babyTrigger(picked) ? "המשך לבחירת השבוע או הגיל" : "המשך לבחירת זמן" : "אישור"}</button> : null}
       >
         <div className="flex flex-col gap-4">
           <div className="overflow-hidden rounded-2xl shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
@@ -854,7 +856,7 @@ function TriggerDialog({ trigger, lookback, onClose, onConfirm }: { trigger: str
                     <b className="block truncate text-sm">{item.label}</b>
                     <span className="block truncate text-[12px] text-[#616161]">{soon ? "בקרוב. צפייה במוצר עוד לא מזוהה לפי לקוח" : item.detail}</span>
                   </span>
-                  {soon ? null : <span className="shrink-0 text-[12px] font-semibold text-[#1a1a1a]">{triggerAudienceCount(item.label, timedTrigger(item.label) ? (lookback ?? 0) : 0)}</span>}
+                  {soon || babyTrigger(item.label) ? null : <span className="shrink-0 text-[12px] font-semibold text-[#1a1a1a]">{triggerAudienceCount(item.label, timedTrigger(item.label) ? (lookback ?? 0) : 0)}</span>}
                 </button>
               );
             })}
@@ -865,8 +867,70 @@ function TriggerDialog({ trigger, lookback, onClose, onConfirm }: { trigger: str
           </p>
         </div>
       </FlowWindow>
-      {range && picked ? <RangeDialog label={picked} lookback={lookback} onClose={() => setRange(false)} onConfirm={(days) => onConfirm(picked, days)} /> : null}
+      {range && picked && babyTrigger(picked) ? <BabyDialog label={picked} amount={picked === trigger ? lookback : undefined} onClose={() => setRange(false)} onConfirm={(amount) => onConfirm(picked, amount)} /> : null}
+      {range && picked && !babyTrigger(picked) ? <RangeDialog label={picked} lookback={lookback} onClose={() => setRange(false)} onConfirm={(days) => onConfirm(picked, days)} /> : null}
     </>
+  );
+}
+
+const PREGNANCY_WEEKS = [12, 20, 28, 32, 36, 38] as const;
+const BABY_AGES = [7, 14, 30, 90, 180, 365] as const;
+
+function BabyDialog({ label, amount, onClose, onConfirm }: { label: string; amount?: number; onClose: () => void; onConfirm: (amount: number) => void }) {
+  const kind = triggerByLabel(label)?.id === "pregnancy" ? "pregnancy" : "born";
+  const presets: readonly number[] = kind === "pregnancy" ? PREGNANCY_WEEKS : BABY_AGES;
+  const start = amount && amount > 0 ? amount : kind === "pregnancy" ? 32 : 14;
+  const [choice, setChoice] = useState<number | "custom">(presets.includes(start) ? start : "custom");
+  const savedCustom = kind === "pregnancy" ? { amount: String(start), unit: "weeks" as const } : start % 30 === 0 ? { amount: String(start / 30), unit: "months" as const } : start % 7 === 0 ? { amount: String(start / 7), unit: "weeks" as const } : { amount: String(start), unit: "days" as const };
+  const [custom, setCustom] = useState(savedCustom.amount);
+  const [unit, setUnit] = useState<"days" | "weeks" | "months">(savedCustom.unit);
+  const [audience, setAudience] = useState<BabyAudience | null>(null);
+  useEffect(() => {
+    let live = true;
+    void loadBabyAudience().then((next) => { if (live) setAudience(next); });
+    return () => { live = false; };
+  }, []);
+  const typed = Math.max(1, Number(custom) || 1);
+  const value = choice !== "custom" ? choice : kind === "pregnancy" ? Math.min(41, Math.max(4, typed)) : Math.min(1095, typed * (unit === "weeks" ? 7 : unit === "months" ? 30 : 1));
+  const reach = audience ? babyReachCount(audience, kind, value) : null;
+  const chip = (active: boolean) => ({ background: active ? "#1a1a1a" : "#f3f3f3", color: active ? "#fff" : "#1a1a1a" });
+  return (
+    <FlowWindow
+      title={kind === "pregnancy" ? "באיזה שבוע הריון" : "כמה זמן אחרי הלידה"}
+      hint={label}
+      onClose={onClose}
+      footer={<button type="button" onClick={() => onConfirm(value)} className="h-11 w-full rounded-2xl border-0 bg-[#1a1a1a] text-sm font-semibold text-white">אישור</button>}
+    >
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-2">
+          {presets.map((item) => (
+            <button key={item} type="button" onClick={() => setChoice(item)} className="h-8 rounded-full border-0 px-3 text-[13px] font-semibold" style={chip(choice === item)}>{kind === "pregnancy" ? `שבוע ${item}` : babyAgeLabel(item)}</button>
+          ))}
+          <button type="button" onClick={() => setChoice("custom")} className="h-8 rounded-full border-0 px-3 text-[13px] font-semibold" style={chip(choice === "custom")}>מותאם</button>
+        </div>
+        {choice === "custom" ? (
+          kind === "pregnancy" ? (
+            <label className="text-sm">שבוע (4 עד 41)<input inputMode="numeric" value={custom} onChange={(event) => setCustom(event.target.value.replace(/[^\d]/g, "").slice(0, 2))} className={inputClass} /></label>
+          ) : (
+            <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2">
+              <input inputMode="numeric" aria-label="כמה זמן" value={custom} onChange={(event) => setCustom(event.target.value.replace(/[^\d]/g, "").slice(0, 4))} className="h-[34px] rounded-[10px] border border-[#c9c9c9] bg-white px-3 text-sm" />
+              <select value={unit} onChange={(event) => setUnit(event.target.value as "days" | "weeks" | "months")} className="h-[34px] rounded-[10px] border border-[#c9c9c9] bg-white px-2 text-sm">
+                <option value="days">ימים</option>
+                <option value="weeks">שבועות</option>
+                <option value="months">חודשים</option>
+              </select>
+            </div>
+          )
+        ) : null}
+        <div className="text-sm font-semibold">{kind === "pregnancy" ? `נכנסת לאוטומציה ביום שהיא מגיעה לשבוע ${value}` : `נכנסת לאוטומציה ${babyAgeLabel(value)} אחרי הלידה`}</div>
+        <p className="m-0 text-[13px] leading-5 text-[#4a4a4a]">
+          {audience ? `${customerCountLabel(reach ?? 0)} יגיעו לזה ב-30 הימים הקרובים. יש ${formatInteger(audience.pregnant)} בהריון עם תאריך משוער, ו-${formatInteger(audience.born)} שילדו בשלוש השנים האחרונות.` : "סופרים לקוחות…"}
+        </p>
+        <p className="m-0 text-[12px] leading-5 text-[#616161]">
+          {kind === "pregnancy" ? "התאריך המשוער מחושב משבוע ההריון שנמסר בקופה או בשאלון." : "לפי תאריך הלידה שנמסר בקופה. מי שמסרה רק שבוע הריון נספרת לפי התאריך המשוער."} הבדיקה רצה כל בוקר, ונשלח רק למי שאישרה דיוור.
+        </p>
+      </div>
+    </FlowWindow>
   );
 }
 

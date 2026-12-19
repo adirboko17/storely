@@ -4,47 +4,9 @@ import { useRouter } from "next/navigation";
 import { useSyncExternalStore } from "react";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { Icon } from "@/components/ui/icon";
-import { blankBlock, createEmail, createSms, deleteEmail, deleteSms, emailReady, getMarketingVersion, listEmails, listFlows, listSms, saveEmail, smsReady, subscribeMarketing, type EmailBlock, type FlowStep, type MarketingEmail } from "@/data/mock/marketing-session";
-
-const TEMPLATES: Array<{ key: string; name: string; detail: string; subject: string; preview: string; blocks: () => EmailBlock[] }> = [
-  {
-    key: "cart",
-    name: "תזכורת לעגלה",
-    detail: "כותרת, משפט קצר וכפתור לעגלה הנטושה של הלקוח.",
-    subject: "העגלה שלכם מחכה",
-    preview: "המוצרים עדיין שמורים",
-    blocks: () => [
-      { ...blankBlock("heading"), text: "שכחתם משהו בעגלה" },
-      { ...blankBlock("text"), text: "היי {first_name}, המוצרים שבחרתם עדיין שמורים. אפשר להמשיך לתשלום מכאן." },
-      { ...blankBlock("button"), label: "חזרה לעגלה", href: "{checkout_url}" },
-    ],
-  },
-  {
-    key: "welcome",
-    name: "ברוכים הבאים",
-    detail: "היכרות קצרה עם החנות וקישור לאתר.",
-    subject: "כיף שהצטרפתם",
-    preview: "כמה מילים מהחנות",
-    blocks: () => [
-      { ...blankBlock("logo") },
-      { ...blankBlock("heading"), text: "ברוכים הבאים, {first_name}" },
-      { ...blankBlock("text"), text: "שמחים שהצטרפתם אל {store_name}. כאן תקבלו עדכונים, מבצעים וחדשות מהחנות." },
-      { ...blankBlock("button"), label: "לאתר", href: "{store_url}" },
-    ],
-  },
-  {
-    key: "thanks",
-    name: "תודה על הרכישה",
-    detail: "הודעת תודה אחרי הזמנה, עם שם הלקוח.",
-    subject: "תודה על ההזמנה",
-    preview: "קיבלנו את ההזמנה שלכם",
-    blocks: () => [
-      { ...blankBlock("heading"), text: "תודה, {first_name}" },
-      { ...blankBlock("text"), text: "ההזמנה התקבלה. נעדכן אתכם כשהיא יוצאת לדרך." },
-      { ...blankBlock("button"), label: "לאזור האישי", href: "{account_url}" },
-    ],
-  },
-];
+import { createEmail, createSms, deleteEmail, deleteSms, emailReady, getMarketingVersion, listEmails, listFlows, listSms, saveEmail, smsReady, subscribeMarketing, type FlowStep, type MarketingEmail } from "@/data/mock/marketing-session";
+import { brandPalette } from "@/data/mock/settings-session";
+import { EMAIL_STARTERS, type EmailStarter } from "@/lib/marketing/recipes";
 
 function usedIds(steps: FlowStep[], kind: "email" | "sms"): string[] {
   return steps.flatMap((step) => {
@@ -85,9 +47,9 @@ export function EmailsScreen() {
     router.push(`/admin/marketing/sms/${message.id}`);
   }
 
-  function startTemplate(template: (typeof TEMPLATES)[number]) {
-    const email = createEmail({ name: template.name, subject: template.subject, preview: template.preview });
-    saveEmail({ ...email, blocks: template.blocks() });
+  function startTemplate(template: EmailStarter) {
+    const email = template.build({ color: brandPalette()[0] ?? "#1a1a1a", code: "" });
+    saveEmail(email);
     open(email);
   }
 
@@ -148,9 +110,12 @@ export function EmailsScreen() {
             <div className="border-t border-[#f1f1f1] px-4 py-8 text-center text-sm text-[#4a4a4a]">עדיין אין הודעות. בנו מייל או SMS, או התחילו מאחת התבניות.</div>
           )}
         </div>
-        <h2 className="m-0 mt-2.5 text-[15px] font-semibold">התחילו מתבנית</h2>
+        <div>
+          <h2 className="m-0 mt-2.5 text-[15px] font-semibold">התחילו מתבנית</h2>
+          <p className="m-0 mt-1 text-[13px] text-[#4a4a4a]">התבניות נבנות עם הלוגו וצבע המותג שלכם. כל טקסט אפשר לשנות.</p>
+        </div>
         <div className="grid gap-3 min-[800px]:grid-cols-3">
-          {TEMPLATES.map((template) => (
+          {EMAIL_STARTERS.map((template) => (
             <button key={template.key} type="button" className="flex flex-col gap-2 rounded-[14px] border-0 bg-white p-3.5 text-start text-ink shadow-[0_0_0_1px_rgba(0,0,0,.08)]" onClick={() => startTemplate(template)}>
               <b>{template.name}</b>
               <span className="text-[13px] leading-[18px] text-pretty text-[#4a4a4a]">{template.detail}</span>

@@ -8,19 +8,63 @@ import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { emailDeliveryRpc, loadMailStats, rate, smsDeliveryRpc, type EmailDeliveryStatus, type MailStats, type SmsDeliveryStatus } from "@/data/live/email-delivery";
 import { Icon } from "@/components/ui/icon";
-import { createFlow, deleteFlow, getMarketingVersion, listFlows, subscribeMarketing, toggleFlow, triggerTitle } from "@/data/mock/marketing-session";
+import { createFlow, deleteFlow, getMarketingVersion, installRecipe, listFlows, subscribeMarketing, toggleFlow, triggerTitle } from "@/data/mock/marketing-session";
+import { listDiscounts } from "@/data/mock/discount-session";
+import { brandPalette } from "@/data/mock/settings-session";
 import type { StoreMessagingStatus } from "@/data/live/messaging";
 import { getStoreIdentity, getStoreIdentityVersion, subscribeStoreIdentity } from "@/data/live/store-identity";
 import { formatInteger, formatMoney0 } from "@/lib/formatting/money";
+import { RECIPES, type Recipe } from "@/lib/marketing/recipes";
 
-const TEMPLATES = [
-  { key: "cart" as const, name: "עגלה נטושה", detail: "תזכורת שעה אחרי שהלקוח עזב עגלה מלאה, ותזכורת שנייה עם הנחה.", channels: ["דוא״ל", "SMS"] },
-  { key: "welcome" as const, name: "סדרת ברוכים הבאים", detail: "היכרות עם המותג וקוד הנחה לרכישה ראשונה.", channels: ["דוא״ל"] },
-  { key: "thanks" as const, name: "תודה על הרכישה", detail: "הודעת תודה, ואחרי שבוע בקשה לביקורת.", channels: ["דוא״ל"] },
-  { key: "campaign" as const, name: "מבצע לקהל", detail: "הודעה לכל הלקוחות, למנויים או לפלח. למשל מבצע חדש.", channels: ["דוא״ל"] },
-  { key: "winback" as const, name: "החזרת לקוח", detail: "לקוח שלא קנה כבר תקופה שאתם בוחרים.", channels: ["דוא״ל", "SMS"] },
-  { key: "blank" as const, name: "אוטומציה ריקה", detail: "בוחרים טריגר ובונים את השלבים.", channels: [] as string[] },
-];
+const CHANNEL_LABEL = { email: "דוא״ל", sms: "SMS" } as const;
+
+function RecipeDialog({ recipe, smsOn, onClose }: { recipe: Recipe; smsOn: boolean; onClose: () => void }) {
+  const router = useRouter();
+  const { toast } = useAdmin();
+  const [code, setCode] = useState("");
+  const codes = listDiscounts().filter((discount) => discount.method === "code" && discount.code.trim()).map((discount) => discount.code.trim());
+  const sample = recipe.build({ color: "#1a1a1a", code: "" });
+  const twin = listFlows().find((flow) => {
+    const same = flow.trigger === sample.flow.trigger || (sample.flow.trigger === "לא קנה X ימים" && flow.trigger === "לא קנה 30 יום");
+    return same && (!sample.flow.lookback || (flow.lookback || 30) === sample.flow.lookback);
+  });
+  const clean = code.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, "").slice(0, 32);
+
+  function install() {
+    const flow = installRecipe(recipe.build({ color: brandPalette()[0] ?? "#1a1a1a", code: clean }));
+    toast("האוטומציה נוצרה כבויה. עברו על ההודעות ואז הפעילו");
+    router.push(`/admin/marketing/automations/${flow.id}`);
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4" onMouseDown={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={recipe.name} className="flex max-h-[90vh] w-full max-w-[480px] flex-col gap-3 overflow-auto rounded-2xl bg-white p-5 text-ink shadow-[0_24px_70px_rgba(0,0,0,.28)]" onMouseDown={(event) => event.stopPropagation()}>
+        <div>
+          <h2 className="m-0 text-base font-bold">{recipe.name}</h2>
+          <p className="m-0 mt-1 text-sm text-[#4a4a4a]">{recipe.detail}</p>
+        </div>
+        <ol className="m-0 flex flex-col gap-2 rounded-xl bg-[#f7f7f7] p-3 ps-8 text-sm leading-5">
+          {recipe.outline.map((line) => <li key={line}>{line}</li>)}
+        </ol>
+        {recipe.usesCode ? (
+          <label className="flex flex-col gap-1.5">
+            <span className="text-[13px] font-medium">קוד הטבה, אם יש</span>
+            <input value={code} onChange={(event) => setCode(event.target.value)} list="recipe-codes" dir="ltr" autoComplete="off" placeholder="למשל WELCOME10" className="h-9 rounded-lg border border-[#c9c9c9] bg-white px-2.5 text-left text-sm outline-none focus:border-[#1a1a1a]" />
+            <datalist id="recipe-codes">{codes.map((item) => <option key={item} value={item} />)}</datalist>
+            <span className="text-xs text-[#616161]">הקוד נכתב בתוך ההודעות. הוא צריך להיות קיים בדף ההנחות. אפשר להשאיר ריק ולשלוח בלי הטבה.</span>
+          </label>
+        ) : null}
+        <p className="m-0 text-[13px] text-[#4a4a4a]">ההודעות נבנות בצבע המותג עם הלוגו שלכם, ונשמרות בספריית המיילים כך שאפשר לערוך כל מילה. האוטומציה נוצרת כבויה.</p>
+        {recipe.channels.includes("sms") && !smsOn ? <p className="m-0 rounded-lg bg-[#fff5ea] px-3 py-2 text-[13px] text-[#5e4200]">ה-SMS ייצא רק אחרי שמחברים את Pulseem באינטגרציות. בינתיים יוצא רק המייל.</p> : null}
+        {twin ? <p className="m-0 rounded-lg bg-[#fff5ea] px-3 py-2 text-[13px] text-[#5e4200]">כבר יש לכם אוטומציה עם אותו טריגר: «{twin.name}». אם שתיהן פעילות, הלקוח יקבל את שתיהן.</p> : null}
+        <div className="flex justify-end gap-2">
+          <button type="button" className={softButton} onClick={onClose}>ביטול</button>
+          <button type="button" className={darkButton} onClick={install}>יצירת האוטומציה</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function SendTestMail({ saved }: { saved: boolean }) {
   const { toast } = useAdmin();
@@ -77,6 +121,7 @@ export function AutomationsScreen({ messaging }: { messaging: StoreMessagingStat
   const router = useRouter();
   const { toast } = useAdmin();
   const [pendingDelete, setPendingDelete] = useState<number | null>(null);
+  const [recipe, setRecipe] = useState<Recipe | null>(null);
   const [email, setEmail] = useState<EmailDeliveryStatus | null>(null);
   const [sms, setSms] = useState<SmsDeliveryStatus | null>(null);
   const [stats, setStats] = useState<MailStats | null>(null);
@@ -109,13 +154,21 @@ export function AutomationsScreen({ messaging }: { messaging: StoreMessagingStat
   const emailOn = email ? email.connected && email.marketing : messaging.email.saved && messaging.email.marketing;
   const smsOn = sms?.connected === true && sms.keyStatus !== "invalid";
 
+  const recipeCard = (item: Recipe) => (
+    <button key={item.key} type="button" className="flex flex-col gap-2 rounded-[14px] border-0 bg-white p-3.5 text-start text-ink shadow-[0_0_0_1px_rgba(0,0,0,.08)] hover:bg-[#f7f7f7]" onClick={() => setRecipe(item)}>
+      <span className="flex items-center gap-2"><b className="flex-1">{item.name}</b>{flows.some((flow) => flow.name === item.name) ? <span className="inline-flex h-5 items-center rounded-md bg-[#e3f1df] px-[7px] text-xs font-semibold text-[#0c5132]">קיימת</span> : null}</span>
+      <span className="text-[13px] leading-[18px] text-pretty text-[#4a4a4a]">{item.detail}</span>
+      <div className="flex gap-1">{item.channels.map((channel) => <span key={channel} className="inline-flex h-5 items-center rounded-md bg-[#ebebeb] px-[7px] text-xs font-semibold">{CHANNEL_LABEL[channel]}</span>)}</div>
+    </button>
+  );
+
   return (
     <div className="flex min-h-full flex-col">
       <div className="mx-auto flex w-full max-w-[1100px] flex-col gap-4 px-5 py-4">
         <div className="flex items-center gap-2">
           <h1 className="m-0 flex-1 text-[15px] font-bold">אוטומציות</h1>
           <button type="button" className={softButton} onClick={() => toast("SMS יוצא בין 09:00 ל-21:00, ולא משישי 14:00 עד מוצאי שבת")}>הגדרות שליחה</button>
-          <button type="button" className={darkButton} onClick={() => { const flow = createFlow("blank"); router.push(`/admin/marketing/automations/${flow.id}`); }}>יצירת אוטומציה</button>
+          <button type="button" className={darkButton} onClick={() => { const flow = createFlow(); router.push(`/admin/marketing/automations/${flow.id}`); }}>יצירת אוטומציה</button>
         </div>
         <div className="grid overflow-hidden rounded-[14px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,.08)] min-[800px]:grid-cols-4">
           {([
@@ -169,18 +222,28 @@ export function AutomationsScreen({ messaging }: { messaging: StoreMessagingStat
             );
           })}
         </div>
-        <h2 className="m-0 mt-2.5 text-[15px] font-semibold">התחילו מתבנית</h2>
-        <div className="grid gap-3 min-[800px]:grid-cols-3">
-          {TEMPLATES.map((template) => (
-            <button key={template.key} type="button" className="flex flex-col gap-2 rounded-[14px] border-0 bg-white p-3.5 text-start text-ink shadow-[0_0_0_1px_rgba(0,0,0,.08)]" onClick={() => { const flow = createFlow(template.key); router.push(`/admin/marketing/automations/${flow.id}`); }}>
-              <b>{template.name}</b>
-              <span className="text-[13px] leading-[18px] text-pretty text-[#4a4a4a]">{template.detail}</span>
-              <div className="flex gap-1">{template.channels.map((channel) => <span key={channel} className="inline-flex h-5 items-center rounded-md bg-[#ebebeb] px-[7px] text-xs font-semibold">{channel}</span>)}</div>
-            </button>
-          ))}
+        <div>
+          <h2 className="m-0 mt-2.5 text-[15px] font-semibold">אוטומציות מוכנות</h2>
+          <p className="m-0 mt-1 text-[13px] text-[#4a4a4a]">לחיצה אחת בונה את כל המסלול, כולל המיילים וה-SMS בצבעי המותג. אחר כך רק עוברים, מתקנים ומפעילים.</p>
         </div>
+        <div className="grid gap-3 min-[800px]:grid-cols-3">
+          {RECIPES.filter((item) => !item.baby).map(recipeCard)}
+          <button type="button" className="flex flex-col gap-2 rounded-[14px] border border-dashed border-[#c9c9c9] bg-transparent p-3.5 text-start text-ink hover:bg-white" onClick={() => { const flow = createFlow(); router.push(`/admin/marketing/automations/${flow.id}`); }}>
+            <b>אוטומציה ריקה</b>
+            <span className="text-[13px] leading-[18px] text-pretty text-[#4a4a4a]">בוחרים טריגר ובונים את השלבים לבד.</span>
+          </button>
+        </div>
+        <div>
+          <h3 className="m-0 mt-1 text-sm font-semibold">לחנויות של הריון ולידה</h3>
+          <p className="m-0 mt-1 text-[13px] text-[#4a4a4a]">מתחילות לפי שבוע ההריון או תאריך הלידה שהלקוחה מסרה בקופה או בשאלון.</p>
+        </div>
+        <div className="grid gap-3 min-[800px]:grid-cols-3">
+          {RECIPES.filter((item) => item.baby).map(recipeCard)}
+        </div>
+        <p className="m-0 text-[13px] text-[#4a4a4a]">הודעה אחת לכל הרשימה, כמו מבצע או השקה, שולחים מ<Link href="/admin/marketing/campaigns" className="font-semibold text-inherit">קמפיינים</Link>.</p>
       </div>
       <div className="flex-1" />
+      {recipe ? <RecipeDialog recipe={recipe} smsOn={smsOn} onClose={() => setRecipe(null)} /> : null}
       {pendingDelete != null ? (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 px-4" onMouseDown={() => setPendingDelete(null)}>
           <div role="dialog" aria-modal="true" aria-label="מחיקת אוטומציה" className="w-full max-w-[420px] rounded-2xl bg-white p-5 text-ink shadow-[0_24px_70px_rgba(0,0,0,.28)]" onMouseDown={(event) => event.stopPropagation()}>

@@ -14,6 +14,8 @@ export type EmailProfile = {
   quizProductUrl: string;
   quizProducts: string;
   quizAnswers: string;
+  pregnancyWeek: string;
+  babyAge: string;
   logoUrl: string;
   unsubscribeUrl: string;
 };
@@ -39,6 +41,8 @@ const TOKENS: Record<keyof EmailProfile, string[]> = {
   quizProducts: ["{quiz_products}"],
   quizProduct: ["{quiz_product}"],
   quizAnswers: ["{quiz_answers}"],
+  pregnancyWeek: ["{pregnancy_week}"],
+  babyAge: ["{baby_age}"],
   logoUrl: [],
   unsubscribeUrl: ["{unsubscribe_url}"],
 };
@@ -59,6 +63,8 @@ export function sampleEmailProfile(storeName: string, logoUrl = ""): EmailProfil
     quizProductUrl: "https://example.test/products/sample",
     quizProducts: "קרם לדוגמה, שמן לדוגמה",
     quizAnswers: "למי המוצר?: לי\nמה הכי חשוב לך?: לחות",
+    pregnancyWeek: "30",
+    babyAge: "שבועיים",
     logoUrl,
     unsubscribeUrl: "#",
   };
@@ -78,6 +84,8 @@ const TEMPLATE_PROFILE: EmailProfile = {
   quizProductUrl: "{quiz_product_url}",
   quizProducts: "{quiz_products}",
   quizAnswers: "{quiz_answers}",
+  pregnancyWeek: "{pregnancy_week}",
+  babyAge: "{baby_age}",
   logoUrl: "{logo_url}",
   unsubscribeUrl: "{unsubscribe_url}",
 };

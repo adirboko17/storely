@@ -4,6 +4,7 @@ import { useState, useSyncExternalStore } from "react";
 import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { EmailConnectionCard } from "@/components/admin/marketing/email-connection-card";
+import { OrderAlertsCard } from "@/components/admin/marketing/order-alerts-card";
 import { SmsConnectionCard } from "@/components/admin/marketing/sms-connection-card";
 import { Icon } from "@/components/ui/icon";
 import { getStoreIdentity } from "@/data/live/store-identity";
@@ -138,6 +139,7 @@ export function IntegrationsScreen() {
           <h2 className="m-0 text-[15px] font-semibold">דיוור</h2>
           <p className="m-0 text-sm text-[#4a4a4a]">החשבונות שמהם נשלחים האוטומציות, הקמפיינים ומיילי ההזמנות</p>
           <EmailConnectionCard />
+          <OrderAlertsCard />
           <SmsConnectionCard />
         </section>
       ) : null}

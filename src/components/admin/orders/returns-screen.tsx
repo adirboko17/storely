@@ -5,7 +5,9 @@ import { loadStoreRefunds, refundStoreOrder, type RefundOrder } from "@/app/admi
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { darkButton, softButton } from "@/components/admin/orders/chrome";
 import { Icon } from "@/components/ui/icon";
+import { refreshRecentOrders } from "@/data/live/admin-slices";
 import { getStoreIdentity, getStoreIdentityVersion, subscribeStoreIdentity } from "@/data/live/store-identity";
+import { confirmRefund } from "@/data/mock/order-session";
 import { formatMoney } from "@/lib/formatting/money";
 
 const whenFormat = new Intl.DateTimeFormat("he-IL", {
@@ -35,13 +37,13 @@ export function ReturnsScreen() {
   const [selected, setSelected] = useState<RefundOrder | null>(null);
   const [full, setFull] = useState(true);
   const [partial, setPartial] = useState("");
+  const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     if (!store.storeId) return;
     let active = true;
-    setLoading(true);
     void loadStoreRefunds(store.storeId).then((result) => {
       if (!active) return;
       if ("error" in result) {
@@ -61,6 +63,7 @@ export function ReturnsScreen() {
     setSelected(order);
     setFull(true);
     setPartial(order.remaining.toFixed(2));
+    setReason("");
     setError("");
   }
 
@@ -76,9 +79,13 @@ export function ReturnsScreen() {
       setError("הסכום צריך להיות בין אגורה אחת ליתרה שנותרה");
       return;
     }
+    if (reason.trim().length < 2) {
+      setError("צריך לכתוב סיבה להחזר");
+      return;
+    }
     setSaving(true);
     try {
-      const result = await refundStoreOrder(store.storeId, selected.orderNumber, credit);
+      const result = await refundStoreOrder(store.storeId, selected.orderNumber, credit, { reason: reason.trim() });
       if ("error" in result) {
         setError(result.error);
         return;
@@ -88,8 +95,14 @@ export function ReturnsScreen() {
           ? { ...order, refunded: result.refunded, remaining: result.remaining, status: result.status }
           : order
       )));
+      confirmRefund(selected.orderNumber, {
+        totalRefunded: result.refunded,
+        pay: result.status === "refunded" ? "refunded" : "partially_refunded",
+        text: result.text || `זוכו ${formatMoney(credit)}.`,
+      });
+      void refreshRecentOrders(store.storeId);
       setSelected(null);
-      toast(`זוכו ${formatMoney(credit)}`);
+      toast(`זוכו ${formatMoney(credit)} דרך Hyp`);
     } finally {
       setSaving(false);
     }
@@ -159,6 +172,16 @@ export function ReturnsScreen() {
                 onChange={(event) => { setPartial(event.target.value); setFull(false); setError(""); }}
                 className="h-8 w-28 rounded-lg border border-[#8a8a8a] px-2 text-left text-sm outline-none"
               />
+            </label>
+            <label className="mb-3 flex flex-col gap-1">
+              <span className="font-medium">סיבת ההחזר</span>
+              <input
+                value={reason}
+                onChange={(event) => { setReason(event.target.value.slice(0, 300)); setError(""); }}
+                placeholder="לדוגמה: פריט הגיע פגום"
+                className="h-8 w-full rounded-lg border border-[#8a8a8a] px-3 text-sm outline-none focus:border-[#1a1a1a]"
+              />
+              <span className="text-[13px] text-ink-secondary">נשמר בציר הזמן של ההזמנה.</span>
             </label>
             {error ? <div className="mb-3 text-[13px] text-[#8e1f0b]">{error}</div> : null}
             <div className="flex justify-end gap-2">

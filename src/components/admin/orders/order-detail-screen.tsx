@@ -6,6 +6,7 @@ import { useState, useSyncExternalStore } from "react";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { SlicePending, useAdminSlice, useOrderCatalog } from "@/components/admin/slice-pending";
 import { FulfillDialog } from "@/components/admin/orders/fulfill-dialog";
+import { OrderCheckoutCard } from "@/components/admin/orders/order-checkout-card";
 import { RefundDialog } from "@/components/admin/orders/refund-dialog";
 import {
   addOrderComment,
@@ -21,7 +22,6 @@ import {
   subscribeOrderSession,
 } from "@/data/mock/order-session";
 import { isVideoMedia } from "@/data/mock/catalog-session";
-import { refundStoreOrder } from "@/app/admin/orders/returns/actions";
 import { getStoreIdentity } from "@/data/live/store-identity";
 import { getSettings } from "@/data/mock/settings-session";
 import { formatMoney } from "@/lib/formatting/money";
@@ -31,7 +31,6 @@ import {
   fullOrderDate,
   itemsLabel,
   payBadge,
-  refundAmount,
   type ResolvedOrder,
 } from "@/lib/orders/present";
 import type { CustomerOrderStatus } from "@/types/commerce";
@@ -201,11 +200,6 @@ export function OrderDetailScreen({ orderId }: { orderId: number }) {
   const [notify, setNotify] = useState(true);
   const [fulfillError, setFulfillError] = useState("");
   const [refundOpen, setRefundOpen] = useState(false);
-  const [quantities, setQuantities] = useState<Record<number, number>>({});
-  const [includeShip, setIncludeShip] = useState(false);
-  const [restock, setRestock] = useState(true);
-  const [reason, setReason] = useState("");
-  const [refundError, setRefundError] = useState("");
   const [fulfillMenu, setFulfillMenu] = useState(false);
   const [printMenu, setPrintMenu] = useState(false);
 
@@ -215,11 +209,10 @@ export function OrderDetailScreen({ orderId }: { orderId: number }) {
   const previous = index > 0 ? orders[index - 1] : null;
   const next = index >= 0 && index < orders.length - 1 ? orders[index + 1] : null;
   const events = [...orderEvents(order.id), ...baseTimeline(order)];
-  const amount = refundAmount(order, quantities, includeShip);
   const canRefund = order.pay !== "pending" && order.refundedAmount < order.total - 0.005;
   const customerHistory = orders.filter((item) => order.customer.id >= 0 && item.customer.id === order.customer.id);
-  const customerTotal = customerHistory.length || Math.max(order.customer.orders, 1);
-  const customerRank = customerHistory.filter((item) => item.id <= order.id).length || 1;
+  const customerTotal = order.customerInfo?.orders || customerHistory.length || Math.max(order.customer.orders, 1);
+  const customerRank = order.customerInfo?.rank || customerHistory.filter((item) => item.id <= order.id).length || 1;
   const customerPlace = customerRank === 1 ? "ראשונה" : customerRank === 2 ? "שנייה" : customerRank === 3 ? "שלישית" : String(customerRank);
   const customerOrders = customerTotal <= 1 ? "לקוח חדש · הזמנה ראשונה" : `לקוח חוזר · הזמנה ${customerPlace} מתוך ${customerTotal}`;
 
@@ -232,11 +225,6 @@ export function OrderDetailScreen({ orderId }: { orderId: number }) {
   }
 
   function openRefund() {
-    setQuantities({});
-    setIncludeShip(false);
-    setRestock(true);
-    setReason("");
-    setRefundError("");
     setRefundOpen(true);
   }
 
@@ -557,6 +545,7 @@ export function OrderDetailScreen({ orderId }: { orderId: number }) {
             </a>
             {order.customer.phone ? <span dir="ltr" className="text-right text-[13px]">{order.customer.phone}</span> : null}
           </section>
+          <OrderCheckoutCard orderNumber={order.id} orderedAt={order.at} />
           <section className="flex flex-col gap-1 rounded-xl bg-white p-4 shadow-[var(--shadow-card)]">
             <h2 className="m-0 mb-1 text-sm font-semibold">{isPickup(order.ship) ? "כתובת הלקוח" : "כתובת למשלוח"}</h2>
             <span>{order.customer.name}</span>
@@ -619,42 +608,15 @@ export function OrderDetailScreen({ orderId }: { orderId: number }) {
       {refundOpen ? (
         <RefundDialog
           order={order}
-          quantities={quantities}
-          includeShip={includeShip}
-          restock={restock}
-          reason={reason}
-          error={refundError}
-          amount={amount}
-          onQuantity={(lineIndex, value, max) => {
-            setQuantities((current) => ({ ...current, [lineIndex]: Math.max(0, Math.min(max, value)) }));
-            setRefundError("");
-          }}
-          onIncludeShip={(value) => {
-            setIncludeShip(value);
-            setRefundError("");
-          }}
-          onRestock={setRestock}
-          onReason={setReason}
           onClose={() => setRefundOpen(false)}
-          onConfirm={() => {
-            if (amount <= 0) {
-              setRefundError("יש לבחור לפחות פריט אחד או את דמי המשלוח");
-              return;
-            }
-            const storeId = getStoreIdentity().storeId;
-            void refundStoreOrder(storeId, order.id, amount).then((result) => {
-              if ("error" in result) {
-                setRefundError(result.error);
-                return;
-              }
-              confirmRefund(order.id, {
-                totalRefunded: result.refunded,
-                pay: result.status === "refunded" ? "refunded" : "partially_refunded",
-                text: `זוכה ללקוח ${formatMoney(amount)} לכרטיס ששילם.`,
-              });
-              setRefundOpen(false);
-              toast(`זוכו ${formatMoney(amount)}`);
+          onDone={(result) => {
+            confirmRefund(order.id, {
+              totalRefunded: result.refunded,
+              pay: result.status === "refunded" ? "refunded" : "partially_refunded",
+              text: result.text || `זוכו ${formatMoney(result.amount)}.`,
             });
+            setRefundOpen(false);
+            toast(result.text.startsWith("נרשם") ? `נרשם החזר של ${formatMoney(result.amount)}` : `זוכו ${formatMoney(result.amount)} דרך Hyp`);
           }}
         />
       ) : null}

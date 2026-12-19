@@ -255,12 +255,24 @@ function mapOrder(value: unknown, products: Map<string, Product>, customers: Map
   const customer = customers.get(text(item?.customerId));
   const tags = Array.isArray(item?.tags) ? item.tags.filter((tag): tag is string => typeof tag === "string") : [];
   const code = text(item?.discountCode);
+  const info = row(item?.customer);
   return {
     id: number,
     date: hebrewWhen(item?.createdAt),
     at: text(item?.createdAt),
     customerIndex: customer?.id ?? -1,
     customerName: text(item?.customerName) || customer?.name || "",
+    customerInfo: info
+      ? {
+          email: text(info.email),
+          phone: text(info.phone),
+          street: text(info.street),
+          city: text(info.city),
+          zip: text(info.zip),
+          orders: amount(info.orders),
+          rank: amount(info.rank),
+        }
+      : undefined,
     channel: text(item?.channel) || "חנות אונליין",
     items,
     lineFallbacks,

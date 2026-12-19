@@ -11,6 +11,7 @@ export type SimulationProfile = {
   clicked: boolean;
   inCart: boolean;
   paid: boolean;
+  quiz?: boolean;
   orders: number;
   spent: number;
   segment: string;
@@ -48,6 +49,7 @@ function ruleValue(profile: SimulationProfile, field: string) {
   if (field === "clicked") return profile.clicked;
   if (field === "in_cart") return profile.inCart;
   if (field === "paid") return profile.paid;
+  if (field === "quiz") return profile.quiz === true;
   if (field === "orders") return profile.orders;
   if (field === "spent") return profile.spent;
   return profile.segment;

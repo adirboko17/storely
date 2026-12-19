@@ -16,6 +16,12 @@ export type StorefrontCustomer = {
   street?: string;
   city?: string;
   zip?: string;
+  note?: string;
+  pregnancyWeek?: number | null;
+  babyBirth?: string | null;
+  heard?: string;
+  heardDetail?: string;
+  marketingConsent?: boolean;
 };
 
 async function storefrontRpc(input: ShopCall, fn: string, body: Record<string, unknown>) {
@@ -106,6 +112,12 @@ export function placeStorefrontOrder(
     customer_street: input.customer.street ?? "",
     customer_city: input.customer.city ?? "",
     customer_zip: input.customer.zip ?? "",
+    customer_note: input.customer.note ?? "",
+    pregnancy_week: input.customer.pregnancyWeek ?? null,
+    baby_birth: input.customer.babyBirth || null,
+    heard: input.customer.heard ?? "",
+    heard_detail: input.customer.heardDetail ?? "",
+    marketing_consent: input.customer.marketingConsent ?? false,
     shipping_name: input.shippingName ?? "",
     code: input.code ?? "",
     gift_code: input.giftCode ?? "",

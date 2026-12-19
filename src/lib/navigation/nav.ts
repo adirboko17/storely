@@ -67,7 +67,7 @@ export const NAV_ITEMS: NavItem[] = [
   {
     key: "marketing",
     label: "שיווק",
-    href: "/admin/marketing/integrations",
+    href: "/admin/marketing",
     match: "/admin/marketing",
     icon: "megaphone",
     children: [

@@ -129,15 +129,16 @@ function resolve(orderId: number): ResolvedOrder {
   if (!order) throw new Error(`Missing order ${orderId}`);
   const view = toOrderView(order);
   const override = current.overrides[order.id];
+  const info = order.customerInfo;
   const customer = CUSTOMERS.find((person) => person.id === order.customerIndex) ?? CUSTOMERS[order.customerIndex] ?? {
     id: order.customerIndex,
     name: order.customerName || "",
-    email: "",
-    phone: "",
-    street: "",
-    city: "",
-    zip: "",
-    orders: 0,
+    email: info?.email ?? "",
+    phone: info?.phone ?? "",
+    street: info?.street ?? "",
+    city: info?.city ?? "",
+    zip: info?.zip ?? "",
+    orders: info?.orders ?? 0,
   };
   const lines = order.items.map(([productIndex, quantity]) => ({ product: productFor(order, productIndex), quantity }));
   const refundedAmount =
@@ -146,7 +147,7 @@ function resolve(orderId: number): ResolvedOrder {
     ...view,
     pay: override?.pay ?? order.pay,
     fulfillment: override?.fulfillment ?? order.fulfillment,
-    customer: { ...customer, orders: order.customerIndex >= 0 ? customerOrderCount(order.customerIndex) : customer.orders },
+    customer: { ...customer, orders: info?.orders || (order.customerIndex >= 0 ? customerOrderCount(order.customerIndex) : customer.orders) },
     customerStatus: override?.customerStatus ?? order.customerStatus,
     lines,
     refundedAmount,
@@ -264,7 +265,6 @@ export function confirmRefund(orderId: number, input: { totalRefunded: number; p
     },
     events: remember(orderId, input.text, current.events),
   });
-  persistOrder(orderId, { pay: input.pay, refunded: input.totalRefunded, comment: input.text });
 }
 
 export function addOrderComment(orderId: number, text: string) {

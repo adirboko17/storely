@@ -176,6 +176,101 @@ export async function loadMailStats(periodDays = 30) {
   return parseMailStats(data);
 }
 
+export type MarketingOverview = {
+  days: number;
+  revenue: { total: number; automations: number; campaigns: number; orders: number };
+  storeRevenue: { total: number; orders: number };
+  messages: { email: number; sms: number; opened: number; clicked: number; unsubscribed: number };
+  waiting: number;
+  subscribers: { email: number; sms: number };
+  movement: { emailJoined: number; emailLeft: number; smsJoined: number; smsLeft: number };
+  sources: Array<{ source: string; joined: number }>;
+  daily: Array<{ day: string; revenue: number; sent: number }>;
+};
+
+export async function loadMarketingOverview(periodDays = 30): Promise<MarketingOverview | null> {
+  const storeId = getStoreIdentity().storeId;
+  if (!storeId) return null;
+  const { data, error } = await createSupabaseBrowserClient().rpc("store_marketing_overview", { target_store: storeId, period_days: periodDays });
+  if (error) return null;
+  const row = record(data);
+  const part = (key: string) => record(row[key]);
+  const list = (value: unknown) => (Array.isArray(value) ? value.map(record) : []);
+  const revenue = part("revenue");
+  const sales = part("storeRevenue");
+  const messages = part("messages");
+  const subscribers = part("subscribers");
+  const movement = part("movement");
+  return {
+    days: count(row.days) || periodDays,
+    revenue: { total: count(revenue.total), automations: count(revenue.automations), campaigns: count(revenue.campaigns), orders: count(revenue.orders) },
+    storeRevenue: { total: count(sales.total), orders: count(sales.orders) },
+    messages: { email: count(messages.email), sms: count(messages.sms), opened: count(messages.opened), clicked: count(messages.clicked), unsubscribed: count(messages.unsubscribed) },
+    waiting: count(row.waiting),
+    subscribers: { email: count(subscribers.email), sms: count(subscribers.sms) },
+    movement: { emailJoined: count(movement.emailJoined), emailLeft: count(movement.emailLeft), smsJoined: count(movement.smsJoined), smsLeft: count(movement.smsLeft) },
+    sources: list(row.sources).map((item) => ({ source: text(item.source), joined: count(item.joined) })),
+    daily: list(row.daily).map((item) => ({ day: text(item.day), revenue: count(item.revenue), sent: count(item.sent) })),
+  };
+}
+
+export type BabyAudience = {
+  pregnant: number;
+  born: number;
+  /** `delta` is the baby date minus today, in days. */
+  days: Array<{ delta: number; born: boolean; count: number }>;
+};
+
+export async function loadBabyAudience(): Promise<BabyAudience | null> {
+  const storeId = getStoreIdentity().storeId;
+  if (!storeId) return null;
+  const { data, error } = await createSupabaseBrowserClient().rpc("store_baby_audience", { target_store: storeId });
+  if (error) return null;
+  const row = record(data);
+  return {
+    pregnant: count(row.pregnant),
+    born: count(row.born),
+    days: Array.isArray(row.days) ? row.days.map(record).map((item) => ({ delta: count(item.delta), born: item.born === true, count: count(item.count) })) : [],
+  };
+}
+
+/** How many customers reach this pregnancy week, or this age after the birth, in the next `window` days. */
+export function babyReachCount(audience: BabyAudience, kind: "pregnancy" | "born", amount: number, window = 30) {
+  const from = kind === "pregnancy" ? (40 - amount) * 7 : -amount;
+  return audience.days
+    .filter((item) => item.delta >= from && item.delta < from + window && (kind === "born" || !item.born))
+    .reduce((sum, item) => sum + item.count, 0);
+}
+
+export type OrderAlerts = { owners: string[]; extra: string[]; ready: boolean };
+
+function parseOrderAlerts(value: unknown): OrderAlerts {
+  const row = record(value);
+  const list = (item: unknown) => (Array.isArray(item) ? item.map(text).filter(Boolean) : []);
+  return { owners: list(row.owners), extra: list(row.extra), ready: row.ready === true };
+}
+
+async function orderAlertsRpc(fn: string, args: Record<string, unknown> = {}) {
+  const storeId = getStoreIdentity().storeId;
+  if (!storeId) throw new Error("החנות עוד לא נטענה");
+  const { data, error } = await createSupabaseBrowserClient().rpc(fn, { target_store: storeId, ...args });
+  if (error) throw new Error(error.message || "הפעולה נכשלה");
+  return data;
+}
+
+export async function loadOrderAlerts() {
+  return parseOrderAlerts(await orderAlertsRpc("store_order_alerts"));
+}
+
+export async function saveOrderAlerts(emails: string[]) {
+  return parseOrderAlerts(await orderAlertsRpc("save_store_order_alerts", { emails }));
+}
+
+export async function sendTestOrderAlert() {
+  const row = record(await orderAlertsRpc("send_test_order_alert"));
+  return { sent: count(row.sent), order: count(row.order) };
+}
+
 export type FlowInsights = {
   entered: Map<string, { entered: number; stopped: number }>;
   waiting: Map<string, number>;

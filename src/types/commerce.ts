@@ -91,6 +91,8 @@ export type Order = {
   at?: string;
   customerIndex: number;
   customerName?: string;
+  /** Contact details sent with the order, used until the full customer list has loaded. */
+  customerInfo?: { email: string; phone: string; street: string; city: string; zip: string; orders: number; rank: number };
   channel: string;
   items: [number, number][];
   lineFallbacks?: Array<{ id: number; title: string; price: number; variant: string; sku: string }>;

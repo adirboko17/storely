@@ -18,6 +18,7 @@ const empty: SimulationProfile = {
   clicked: false,
   inCart: true,
   paid: false,
+  quiz: false,
   orders: 0,
   spent: 0,
   segment: "",
@@ -96,8 +97,9 @@ export function SimulationPanel({ flow, eventLabel, onClose }: { flow: Flow; eve
               ["clicked", "לחץ על קישור"],
               ["inCart", "העגלה עדיין פתוחה"],
               ["paid", "קנה מאז שנכנס"],
+              ["quiz", "ענה על השאלון"],
             ] as const).map(([key, label]) => (
-              <label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={profile[key]} onChange={(event) => setProfile({ ...profile, [key]: event.target.checked })} />{label}</label>
+              <label key={key} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={profile[key] === true} onChange={(event) => setProfile({ ...profile, [key]: event.target.checked })} />{label}</label>
             ))}
           </div>
           <div className="grid grid-cols-2 gap-2">

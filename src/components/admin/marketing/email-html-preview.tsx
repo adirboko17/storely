@@ -16,7 +16,7 @@ export function EmailHtmlPreview({ email, storeName, logoUrl, compact = false }:
           <button type="button" onClick={() => setWidth("desktop")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${width === "desktop" ? "bg-[#1a1a1a] text-white" : "bg-transparent text-[#1a1a1a]"}`}>דסקטופ</button>
           <button type="button" onClick={() => setWidth("mobile")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${width === "mobile" ? "bg-[#1a1a1a] text-white" : "bg-transparent text-[#1a1a1a]"}`}>מובייל</button>
         </div>
-        <span className="text-[13px] text-[#4a4a4a]">{compact ? "תצוגה מקדימה של המייל שיישלח" : `תצוגה של HTML אמיתי, מימין לשמאל, עם שם לדוגמה: ${profile.firstName}`}</span>
+        <span className="text-[13px] text-[#4a4a4a]">{compact ? "תצוגה מקדימה של המייל שיישלח" : `כך המייל ייראה אצל הלקוח, עם שם לדוגמה: ${profile.firstName}`}</span>
       </div>
       <div className="overflow-hidden rounded-[18px] bg-white shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
         <iframe

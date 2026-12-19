@@ -10,7 +10,8 @@ import { ColumnsButton, IndexDock, SearchField, darkButton, menuItem, menuPanel,
 import { ExportOrdersDialog } from "@/components/admin/orders/export-orders-dialog";
 import { Icon } from "@/components/ui/icon";
 import { useAdminSlice, useOrderCatalog } from "@/components/admin/slice-pending";
-import { ORDER_PAGE_SIZE, focusOrderPage, isOrderPageReady } from "@/data/live/admin-slices";
+import { ORDER_PAGE_SIZE, focusOrderPage, isOrderPageReady, refreshRecentOrders } from "@/data/live/admin-slices";
+import { getStoreIdentity } from "@/data/live/store-identity";
 import { orderIdsForPage } from "@/data/live/apply-store";
 import { bulkFulfill, getOrderSessionVersion, listResolvedOrders, subscribeOrderSession } from "@/data/mock/order-session";
 import { formatMoney } from "@/lib/formatting/money";
@@ -58,6 +59,10 @@ export function OrdersListScreen() {
       if (timer.current) window.clearTimeout(timer.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (ordersReady) void refreshRecentOrders(getStoreIdentity().storeId);
+  }, [ordersReady]);
 
   function latency() {
     if (timer.current) window.clearTimeout(timer.current);

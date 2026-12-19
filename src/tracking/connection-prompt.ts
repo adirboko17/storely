@@ -64,7 +64,7 @@ design.overlay הוא אחוז הכהיה מ-0 עד 80, לא אטימות בין
 
 עגלה שננטשה נשמרת ב-save_storefront_checkout עם visitor_key, lines ופרטי הלקוח.
 
-begin_storefront_payment מקבל את אותם שדות של העגלה והלקוח. complete_storefront_payment יוצר את ההזמנה, הלקוח, המלאי והקופון רק אחרי שחברת הסליקה אישרה.
+begin_storefront_payment מקבל את אותם שדות של העגלה והלקוח, וגם customer_note עם הערות המשלוח, pregnancy_week, baby_birth, heard, heard_detail ו-marketing_consent. complete_storefront_payment יוצר את ההזמנה, הלקוח, המלאי והקופון רק אחרי שחברת הסליקה אישרה. ההערות והפרטים האלה נשמרים על ההזמנה, מופיעים בממשק הניהול, ונשלחים במייל אישור ללקוחה ובמייל למנהל.
 
 צפייה חיה, ניתוח ולוח הבקרה מגיעים מ-record_storefront_event:
 page_view בכל עמוד,

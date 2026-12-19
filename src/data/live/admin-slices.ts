@@ -167,6 +167,18 @@ export async function reloadAdminSlice(storeId: string, slice: AdminSlice) {
   notify();
 }
 
+/** Re-reads the newest page of orders, so changes made elsewhere (refunds, new orders) show up. */
+export async function refreshRecentOrders(storeId: string) {
+  if (!storeId || activeStore !== storeId || !loadedOrderPages.has(0)) return;
+  const gen = generation;
+  const snapshot = await fetchOrderPage(storeId, 0);
+  if (!snapshot || generation !== gen || activeStore !== storeId) return;
+  orderTotal = snapshot.total;
+  applyOrderPage(snapshot.orders, 0);
+  refreshOrderComplete();
+  notify();
+}
+
 async function fetchSlice(storeId: string, slice: AdminSlice) {
   const supabase = createSupabaseBrowserClient();
   const { data, error } = await supabase.rpc("store_admin_slice", { target_store: storeId, slice });

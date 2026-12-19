@@ -139,7 +139,7 @@ export function EmailEditorScreen({ emailId, fromFlow }: { emailId: string; from
         <div className="ms-auto flex rounded-full bg-[#f1f1f1] p-0.5">
           <button type="button" onClick={() => setPhase("design")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${phase === "design" ? "bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "bg-transparent text-[#616161]"}`}>המייל</button>
           <button type="button" onClick={() => setPhase("inbox")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${phase === "inbox" ? "bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "bg-transparent text-[#616161]"}`}>בתיבת הדואר</button>
-          <button type="button" onClick={() => setPhase("html")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${phase === "html" ? "bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "bg-transparent text-[#616161]"}`}>HTML</button>
+          <button type="button" onClick={() => setPhase("html")} className={`h-8 rounded-full border-0 px-3 text-sm font-semibold ${phase === "html" ? "bg-white text-[#1a1a1a] shadow-[0_1px_2px_rgba(0,0,0,.08)]" : "bg-transparent text-[#616161]"}`}>תצוגה מקדימה</button>
         </div>
       </div>
       {phase === "html" ? (
