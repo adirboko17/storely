@@ -72,5 +72,11 @@ add_to_cart כשמוצר נוסף לסל,
 begin_checkout במעבר לתשלום,
 purchase אחרי place_storefront_order, עם amount של סכום ההזמנה.
 אם עיר או מדינה ידועות, שלח אותן ב-page_view.
-ב-page_view שלח גם referrer (ה-Host של document.referrer), utm_source, utm_medium ו-utm_campaign מהכתובת שנחתה. אם אין ערך, שלח מחרוזת ריקה. מזה מגיע מסך הייחוס.`;
+ב-page_view שלח גם referrer (ה-Host של document.referrer), utm_source, utm_medium ו-utm_campaign מהכתובת שנחתה. אם אין ערך, שלח מחרוזת ריקה. מזה מגיע מסך הייחוס.
+
+פיקסלים ותגים נערכים ב-CMS תחת שיווק / אינטגרציות. storefront_shop מחזיר tracking עם meta ו-google. כל אחד מהם יכול להיות null, ואז לא טוענים אותו.
+tracking.meta הוא pixelId, events מתוך PageView, ViewContent, AddToCart, InitiateCheckout ו-Purchase, ו-currency. טענו את fbevents.js, קראו ל-fbq init עם pixelId, ושלחו רק אירוע שמופיע ב-events, עם eventID ייחודי. את אותו אירוע, עם אותו event_id, השרת שולח ל-record_meta_event עם tracking_key, hostname, event_name, event_id, event_source_url, client_ip, user_agent, fbp ו-fbc מהעוגיות _fbp ו-_fbc, ו-value ו-content_ids כשיש. אסימון הגישה נשאר ב-Storely.
+tracking.google הוא gtm, ga4, gads, code ו-currency. gtm הוא מזהה GTM-: דחפו ל-dataLayer את {"gtm.start": Date.now(), event: "gtm.js"} וטענו את https://www.googletagmanager.com/gtm.js?id={gtm}. ga4 הוא id ו-events מתוך page_view, view_item, add_to_cart, begin_checkout ו-purchase. gads הוא מזהה AW-. אם יש ga4 או gads, טענו את https://www.googletagmanager.com/gtag/js?id={המזהה הראשון}, הגדירו gtag שדוחף את arguments ל-dataLayer, וקראו ל-gtag("config") לכל מזהה. ב-ga4 העבירו send_page_view: false, ושלחו page_view בעצמכם בכל מעבר עמוד.
+אירועי המסחר של Google נשלחים מאותן נקודות כמו של Meta: view_item בעמוד מוצר, add_to_cart בהוספה לסל, begin_checkout במעבר לתשלום ו-purchase אחרי שהתשלום אושר, עם currency, value, items (item_id ו-quantity) וב-purchase גם transaction_id. ל-GA4 שולחים רק אירוע שמופיע ב-ga4.events. כשיש gtm, דחפו כל אירוע גם ל-dataLayer בפורמט {event, ecommerce}, ולפני כל אירוע מסחר דחפו {ecommerce: null}.
+code הוא head ו-body, HTML שהחנות הדביקה. הוסיפו אותו פעם אחת בטעינה הראשונה, ל-head ול-body. תגית script שנכנסת דרך innerHTML לא רצה, לכן בנו כל script מחדש עם createElement והעתיקו את המאפיינים והתוכן.`;
 }
