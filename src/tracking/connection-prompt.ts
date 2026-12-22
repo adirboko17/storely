@@ -20,7 +20,7 @@ STORELY_SUPABASE_URL=${url}
 STORELY_PUBLISHABLE_KEY=${key}
 STORELY_TRACKING_KEY=${input.trackingKey}
 
-מפתחות הסליקה נשמרים ב-Storely, לא באתר. החיוב נשלח במטבע currency שמגיע מ-storefront_shop ומ-quote_storefront: ILS, USD או EUR. באישור ההזמנה השרת קורא ל-begin_storefront_payment ומעביר את הלקוח לכתובת url שחוזרת. אחרי חזרה מדף התשלום השרת קורא ל-complete_storefront_payment עם מחרוזת השאילתה כפי שהגיעה, בלי לסדר אותה מחדש.
+מפתחות הסליקה נשמרים ב-Storely, לא באתר. החיוב נשלח במטבע currency שמגיע מ-storefront_shop ומ-quote_storefront: ILS, USD או EUR. באישור ההזמנה השרת קורא ל-begin_storefront_payment ומעביר את הלקוח לכתובת url שחוזרת. אחרי חזרה מדף התשלום השרת קורא קודם ל-note_storefront_payment_return ואחר כך ל-complete_storefront_payment, בשתיהן עם מחרוזת השאילתה כפי שהגיעה, בלי לסדר אותה מחדש. אם complete_storefront_payment מחזירה received: true, או שהקריאה נכשלה אחרי ש-CCode=0, הלקוח כבר חויב: מציגים "התשלום התקבל" בלי כפתור חזרה לתשלום, כי ההזמנה תטופל בממשק הניהול. גם begin_storefront_payment יכולה להחזיר received: true עם reason, ואז מציגים את reason ולא פותחים תשלום.
 
 hostname בכל קריאה הוא ה-Host ששירת את הבקשה, בלי פרוטוקול ובלי נתיב. שלח רק אם הוא ${hostLine}.
 visitor_key נשמר בעוגייה: 16 עד 80 תווים, רק אותיות, ספרות, _ ו-.

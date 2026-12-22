@@ -344,6 +344,18 @@ function mapCheckout(value: unknown): AbandonedCheckout | null {
     recovered: item?.recovered === true,
     source: "חנות אונליין",
     subscribed: false,
+    held: Array.isArray(item?.heldPayments) ? item.heldPayments.flatMap((entry) => {
+      const payment = row(entry);
+      const paymentId = text(payment?.id);
+      if (!paymentId) return [];
+      return [{
+        id: paymentId,
+        amount: amount(payment?.amount),
+        at: text(payment?.at),
+        status: text(payment?.status),
+        problem: text(payment?.problem),
+      }];
+    }) : [],
   };
 }
 
