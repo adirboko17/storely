@@ -20,11 +20,14 @@ export type TrafficNow = {
 
 export type TrafficDay = {
   visits: number;
+  /** Purchases made on the site. Orders also include manual ones. */
+  purchases: number;
   orders: number;
   sales: number;
   carts: number;
   checkouts: number;
   visitsByHour: number[];
+  purchasesByHour: number[];
   ordersByHour: number[];
   salesByHour: number[];
   locations: TrafficPlace[];
@@ -35,6 +38,7 @@ export type TrafficYesterday = {
   orders: number;
   sales: number;
   visitsByHour: number[];
+  purchasesByHour: number[];
   ordersByHour: number[];
   salesByHour: number[];
 };
@@ -47,9 +51,11 @@ export type StoreTraffic = {
     sales: number[];
     orders: number[];
     visits: number[];
+    purchases: number[];
     previousSales: number[];
     previousOrders: number[];
     previousVisits: number[];
+    previousPurchases: number[];
   };
 };
 
@@ -100,11 +106,13 @@ export function emptyTraffic(): StoreTraffic {
     },
     today: {
       visits: 0,
+      purchases: 0,
       orders: 0,
       sales: 0,
       carts: 0,
       checkouts: 0,
       visitsByHour: numberList([], HOURS),
+      purchasesByHour: numberList([], HOURS),
       ordersByHour: numberList([], HOURS),
       salesByHour: numberList([], HOURS),
       locations: [],
@@ -114,6 +122,7 @@ export function emptyTraffic(): StoreTraffic {
       orders: 0,
       sales: 0,
       visitsByHour: numberList([], HOURS),
+      purchasesByHour: numberList([], HOURS),
       ordersByHour: numberList([], HOURS),
       salesByHour: numberList([], HOURS),
     },
@@ -121,9 +130,11 @@ export function emptyTraffic(): StoreTraffic {
       sales: numberList([], DAYS),
       orders: numberList([], DAYS),
       visits: numberList([], DAYS),
+      purchases: numberList([], DAYS),
       previousSales: numberList([], DAYS),
       previousOrders: numberList([], DAYS),
       previousVisits: numberList([], DAYS),
+      previousPurchases: numberList([], DAYS),
     },
   };
 }
@@ -149,11 +160,13 @@ export function parseTraffic(value: unknown): StoreTraffic {
     },
     today: {
       visits: count(today.visits),
+      purchases: count(today.purchases),
       orders: count(today.orders),
       sales: count(today.sales),
       carts: count(today.carts),
       checkouts: count(today.checkouts),
       visitsByHour: numberList(today.visitsByHour, HOURS),
+      purchasesByHour: numberList(today.purchasesByHour, HOURS),
       ordersByHour: numberList(today.ordersByHour, HOURS),
       salesByHour: numberList(today.salesByHour, HOURS),
       locations: places(today.locations),
@@ -163,6 +176,7 @@ export function parseTraffic(value: unknown): StoreTraffic {
       orders: count(yesterday.orders),
       sales: count(yesterday.sales),
       visitsByHour: numberList(yesterday.visitsByHour, HOURS),
+      purchasesByHour: numberList(yesterday.purchasesByHour, HOURS),
       ordersByHour: numberList(yesterday.ordersByHour, HOURS),
       salesByHour: numberList(yesterday.salesByHour, HOURS),
     },
@@ -170,9 +184,11 @@ export function parseTraffic(value: unknown): StoreTraffic {
       sales: numberList(days.sales, DAYS),
       orders: numberList(days.orders, DAYS),
       visits: numberList(days.visits, DAYS),
+      purchases: numberList(days.purchases, DAYS),
       previousSales: numberList(days.previousSales, DAYS),
       previousOrders: numberList(days.previousOrders, DAYS),
       previousVisits: numberList(days.previousVisits, DAYS),
+      previousPurchases: numberList(days.previousPurchases, DAYS),
     },
   };
 }
@@ -205,15 +221,19 @@ export function setStoreTraffic(next: StoreTraffic) {
     salesHours: next.today.salesByHour,
     ordersHours: next.today.ordersByHour,
     sessionsHours: next.today.visitsByHour,
+    purchasesHours: next.today.purchasesByHour,
     previousSalesHours: next.yesterday.salesByHour,
     previousOrdersHours: next.yesterday.ordersByHour,
     previousSessionsHours: next.yesterday.visitsByHour,
+    previousPurchasesHours: next.yesterday.purchasesByHour,
     salesDays: next.days.sales,
     ordersDays: next.days.orders,
     sessionsDays: next.days.visits,
+    purchasesDays: next.days.purchases,
     previousSalesDays: next.days.previousSales,
     previousOrdersDays: next.days.previousOrders,
     previousSessionsDays: next.days.previousVisits,
+    previousPurchasesDays: next.days.previousPurchases,
   });
   listeners.forEach((listener) => listener());
 }

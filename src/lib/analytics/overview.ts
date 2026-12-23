@@ -379,23 +379,34 @@ export function buildTrafficOverview(traffic: StoreTraffic, window: AnalyticsWin
   const visitsPrevious = hourlyToday
     ? traffic.yesterday.visitsByHour
     : spanPoints(traffic.days.visits, traffic.days.previousVisits, from + length, to + length);
+  // Conversion counts purchases on the site only. A manual order has no visit behind it.
+  const purchasesCurrent = hourlyToday
+    ? traffic.today.purchasesByHour
+    : hourlyYesterday
+      ? traffic.yesterday.purchasesByHour
+      : spanPoints(traffic.days.purchases, traffic.days.previousPurchases, from, to);
+  const purchasesPrevious = hourlyToday
+    ? traffic.yesterday.purchasesByHour
+    : spanPoints(traffic.days.purchases, traffic.days.previousPurchases, from + length, to + length);
   const salesTotal = sum(salesCurrent);
   const salesBefore = sum(salesPrevious);
   const ordersTotal = sum(ordersCurrent);
   const ordersBefore = sum(ordersPrevious);
+  const purchasesTotal = sum(purchasesCurrent);
+  const purchasesBefore = sum(purchasesPrevious);
   const visitsTotal = sum(visitsCurrent);
   const visitsBefore = sum(visitsPrevious);
   const aov = ordersTotal ? salesTotal / ordersTotal : 0;
   const aovBefore = ordersBefore ? salesBefore / ordersBefore : 0;
-  const conversion = visitsTotal ? (ordersTotal / visitsTotal) * 100 : 0;
-  const conversionBefore = visitsBefore ? (ordersBefore / visitsBefore) * 100 : 0;
+  const conversion = visitsTotal ? (purchasesTotal / visitsTotal) * 100 : 0;
+  const conversionBefore = visitsBefore ? (purchasesBefore / visitsBefore) * 100 : 0;
   const carts = hourlyToday ? traffic.today.carts : 0;
   const checkouts = hourlyToday ? traffic.today.checkouts : 0;
   const steps = [
     { label: "ביקורים", count: visitsTotal },
     { label: "הוסיפו לעגלה", count: carts },
     { label: "הגיעו לתשלום", count: checkouts },
-    { label: "רכשו", count: ordersTotal },
+    { label: "רכשו", count: purchasesTotal },
   ];
   return {
     refreshed: new Date().toLocaleTimeString("he-IL", { hour: "2-digit", minute: "2-digit" }),
@@ -429,8 +440,8 @@ export function buildTrafficOverview(traffic: StoreTraffic, window: AnalyticsWin
     conversion,
     conversionDelta: change(conversion, conversionBefore),
     conversionHours: {
-      current: per(ordersCurrent, visitsCurrent, 100),
-      previous: per(hourlyYesterday ? ordersCurrent.map(() => 0) : ordersPrevious, hourlyYesterday ? visitsCurrent.map(() => 0) : visitsPrevious, 100),
+      current: per(purchasesCurrent, visitsCurrent, 100),
+      previous: per(hourlyYesterday ? purchasesCurrent.map(() => 0) : purchasesPrevious, hourlyYesterday ? visitsCurrent.map(() => 0) : visitsPrevious, 100),
     },
     funnel: steps.map((step) => ({
       ...step,

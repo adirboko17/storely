@@ -216,7 +216,8 @@ export type ChartOptions = {
   ySteps?: number;
 };
 
-type Series = Record<MetricId, number[]>;
+/** purchases: made on the site only, for the conversion rate. */
+type Series = Record<MetricId, number[]> & { purchases?: number[] };
 
 function rng(seed: number) {
   let state = seed;
@@ -314,15 +315,19 @@ type LiveTrafficSeries = {
   salesHours: number[];
   ordersHours: number[];
   sessionsHours: number[];
+  purchasesHours: number[];
   previousSalesHours: number[];
   previousOrdersHours: number[];
   previousSessionsHours: number[];
+  previousPurchasesHours: number[];
   salesDays: number[];
   ordersDays: number[];
   sessionsDays: number[];
+  purchasesDays: number[];
   previousSalesDays: number[];
   previousOrdersDays: number[];
   previousSessionsDays: number[];
+  previousPurchasesDays: number[];
 };
 
 let liveSeries: LiveTrafficSeries | null = null;
@@ -335,13 +340,14 @@ export function setLiveTrafficSeries(next: LiveTrafficSeries | null) {
   liveSeries = next;
 }
 
-function paintLive(target: Series, sales: number[], orders: number[], sessions: number[]) {
+function paintLive(target: Series, sales: number[], orders: number[], sessions: number[], purchases: number[]) {
   target.sales = sales;
   target.orders = orders;
   target.sessions = sessions;
+  target.purchases = purchases;
   target.net = sales;
   target.total = sales;
-  target.conv = orders.map((value, index) => {
+  target.conv = purchases.map((value, index) => {
     const visits = sessions[index] ?? 0;
     return visits ? (value / visits) * 100 : 0;
   });
@@ -352,7 +358,7 @@ function periodTotal(series: Series, id: MetricId) {
   const orderTotal = sum(series.orders);
   const sessionTotal = sum(series.sessions);
   const salesTotal = sum(series.sales);
-  if (id === "conv") return sessionTotal ? (orderTotal / sessionTotal) * 100 : 0;
+  if (id === "conv") return sessionTotal ? (sum(series.purchases ?? series.orders) / sessionTotal) * 100 : 0;
   if (id === "aov") return orderTotal ? salesTotal / orderTotal : 0;
   if (id === "returning") return orderTotal ? (sum(series.orders.map((value, index) => value * ((series.returning[index] ?? 0) / 100))) / orderTotal) * 100 : 0;
   if (id === "refundRate") return salesTotal ? (sum(series.refunds) / salesTotal) * 100 : 0;
@@ -390,8 +396,8 @@ function buildBundle(range: RangeId | ChartSpan) {
     const current = emptySeries(pointCount);
     const previous = emptySeries(pointCount);
     if (liveSeries && hourly && pointCount === 24) {
-      paintLive(current, liveSeries.salesHours, liveSeries.ordersHours, liveSeries.sessionsHours);
-      paintLive(previous, liveSeries.previousSalesHours, liveSeries.previousOrdersHours, liveSeries.previousSessionsHours);
+      paintLive(current, liveSeries.salesHours, liveSeries.ordersHours, liveSeries.sessionsHours, liveSeries.purchasesHours);
+      paintLive(previous, liveSeries.previousSalesHours, liveSeries.previousOrdersHours, liveSeries.previousSessionsHours, liveSeries.previousPurchasesHours);
     } else if (liveSeries && !hourly && pointCount > 0 && pointCount <= liveSeries.salesDays.length) {
       const windowFor = (earlier: number[], recent: number[]) => {
         const timeline = earlier.concat(recent);
@@ -404,8 +410,9 @@ function buildBundle(range: RangeId | ChartSpan) {
       const sales = windowFor(liveSeries.previousSalesDays, liveSeries.salesDays);
       const orders = windowFor(liveSeries.previousOrdersDays, liveSeries.ordersDays);
       const sessions = windowFor(liveSeries.previousSessionsDays, liveSeries.sessionsDays);
-      paintLive(current, sales.current, orders.current, sessions.current);
-      paintLive(previous, sales.previous, orders.previous, sessions.previous);
+      const purchases = windowFor(liveSeries.previousPurchasesDays, liveSeries.purchasesDays);
+      paintLive(current, sales.current, orders.current, sessions.current, purchases.current);
+      paintLive(previous, sales.previous, orders.previous, sessions.previous, purchases.previous);
     }
     return { pointCount, hourly, end: span.end, current, previous };
   }
