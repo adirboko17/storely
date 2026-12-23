@@ -59,6 +59,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+set statement_timeout = '15s'
 as $$
 declare
   attempt private.storefront_payments%rowtype;

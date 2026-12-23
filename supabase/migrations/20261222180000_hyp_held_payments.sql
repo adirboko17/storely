@@ -207,6 +207,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
+set statement_timeout = '15s'
 as $$
 declare
   found_store uuid;
