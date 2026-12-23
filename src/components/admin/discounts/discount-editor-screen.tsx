@@ -80,8 +80,12 @@ function detailLines(discount: Discount) {
   if (discount.once) lines.push("שימוש אחד לכל לקוח");
   if (discount.limit) lines.push(discount.limitN.trim() ? `עד ${discount.limitN} שימושים` : "הגבלת שימושים");
   if (!discount.once && !discount.limit) lines.push("בלי הגבלת שימושים");
-  const combos = [discount.combProduct && "מוצרים", discount.combOrder && "הזמנה", discount.combShip && "משלוח"].filter(Boolean);
-  lines.push(combos.length ? `משתלבת עם הנחות ${combos.join(", ")}` : "לא משתלבת עם הנחות אחרות");
+  if (discount.type === "ship") {
+    lines.push("מצטרפת לכל הנחה אחרת");
+  } else {
+    const combos = [discount.combProduct && "מוצרים", discount.combOrder && "הזמנה"].filter(Boolean);
+    lines.push(combos.length ? `משתלבת עם הנחות ${combos.join(", ")} ועם משלוח חינם` : "משתלבת רק עם משלוח חינם");
+  }
   if (discount.type === "bxgy") lines.push(discount.combBundle ? "משתלבת עם באנדלים" : "לא משתלבת עם באנדלים");
   if (discount.blockGift) lines.push("לא משתלבת עם כרטיס מתנה");
   if (discount.showOnSite && !siteDisplayBlock(discount)) lines.push(`מוצגת באתר: ${discount.badgeText.trim() || siteBadgeDefault(discount)}`);
@@ -686,9 +690,11 @@ export function DiscountEditorScreen({ discountId, kind }: { discountId: number 
             <div className={card}>
               <div className="flex items-start gap-3">
                 <p className="m-0 min-w-0 flex-1 text-sm text-[#303030]">
-                  {draft.combProduct || draft.combOrder || draft.combShip
-                    ? `ההנחה יכולה להשתלב עם ${[draft.combProduct && "הנחות מוצר", draft.combOrder && "הנחות הזמנה", draft.combShip && "הנחות משלוח"].filter(Boolean).join(", ")}.`
-                    : "ההנחה לא תשתלב עם הנחות אחרות על מוצר, הזמנה או משלוח."}
+                  {draft.type === "ship"
+                    ? "משלוח חינם אוטומטי מצטרף לכל קופון והנחה. מינימום ההזמנה נבדק על הסכום אחרי ההנחה."
+                    : draft.combProduct || draft.combOrder
+                      ? `ההנחה יכולה להשתלב עם ${[draft.combProduct && "הנחות מוצר", draft.combOrder && "הנחות הזמנה"].filter(Boolean).join(", ")}. משלוח חינם אוטומטי מצטרף תמיד.`
+                      : "ההנחה לא תשתלב עם הנחות אחרות על מוצר או הזמנה. משלוח חינם אוטומטי מצטרף תמיד."}
                   {draft.blockGift ? " היא לא תחול אם יש כרטיס מתנה בקופה." : ""}
                   {draft.type === "bxgy" ? draft.combBundle ? " קנייה בבאנדל עדיין מזכה במתנה." : " קנייה בבאנדל לא מזכה במתנה." : ""}
                 </p>
@@ -698,9 +704,12 @@ export function DiscountEditorScreen({ discountId, kind }: { discountId: number 
               </div>
               {combosOpen ? (
                 <div className="mt-3 flex flex-col gap-2 border-t border-[#ebebeb] pt-3">
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combProduct} onChange={(event) => patch({ combProduct: event.target.checked })} className="size-4 accent-[#303030]" />הנחות על מוצרים</label>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combOrder} onChange={(event) => patch({ combOrder: event.target.checked })} className="size-4 accent-[#303030]" />הנחות על ההזמנה</label>
-                  <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combShip} onChange={(event) => patch({ combShip: event.target.checked })} className="size-4 accent-[#303030]" />הנחות משלוח</label>
+                  {draft.type !== "ship" ? (
+                    <>
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combProduct} onChange={(event) => patch({ combProduct: event.target.checked })} className="size-4 accent-[#303030]" />הנחות על מוצרים</label>
+                      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={draft.combOrder} onChange={(event) => patch({ combOrder: event.target.checked })} className="size-4 accent-[#303030]" />הנחות על ההזמנה</label>
+                    </>
+                  ) : null}
                   {draft.type === "bxgy" ? (
                     <label className="flex items-start gap-2 text-sm">
                       <input type="checkbox" checked={draft.combBundle} onChange={(event) => patch({ combBundle: event.target.checked })} className="mt-0.5 size-4 accent-[#303030]" />
