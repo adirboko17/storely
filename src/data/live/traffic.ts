@@ -47,20 +47,17 @@ export type StoreTraffic = {
   now: TrafficNow;
   today: TrafficDay;
   yesterday: TrafficYesterday;
+  /** One value per day, oldest first. The last one is today. */
   days: {
     sales: number[];
     orders: number[];
     visits: number[];
     purchases: number[];
-    previousSales: number[];
-    previousOrders: number[];
-    previousVisits: number[];
-    previousPurchases: number[];
   };
 };
 
 const HOURS = 24;
-const DAYS = 30;
+const DAYS = 1096;
 
 function numberList(value: unknown, length: number) {
   const source = Array.isArray(value) ? value : [];
@@ -131,10 +128,6 @@ export function emptyTraffic(): StoreTraffic {
       orders: numberList([], DAYS),
       visits: numberList([], DAYS),
       purchases: numberList([], DAYS),
-      previousSales: numberList([], DAYS),
-      previousOrders: numberList([], DAYS),
-      previousVisits: numberList([], DAYS),
-      previousPurchases: numberList([], DAYS),
     },
   };
 }
@@ -144,7 +137,7 @@ export function parseTraffic(value: unknown): StoreTraffic {
   const now = row(payload.now);
   const today = row(payload.today);
   const yesterday = row(payload.yesterday);
-  const days = row(payload.days);
+  const days = row(payload.history);
   return {
     now: {
       visitors: count(now.visitors),
@@ -185,10 +178,6 @@ export function parseTraffic(value: unknown): StoreTraffic {
       orders: numberList(days.orders, DAYS),
       visits: numberList(days.visits, DAYS),
       purchases: numberList(days.purchases, DAYS),
-      previousSales: numberList(days.previousSales, DAYS),
-      previousOrders: numberList(days.previousOrders, DAYS),
-      previousVisits: numberList(days.previousVisits, DAYS),
-      previousPurchases: numberList(days.previousPurchases, DAYS),
     },
   };
 }
@@ -230,10 +219,6 @@ export function setStoreTraffic(next: StoreTraffic) {
     ordersDays: next.days.orders,
     sessionsDays: next.days.visits,
     purchasesDays: next.days.purchases,
-    previousSalesDays: next.days.previousSales,
-    previousOrdersDays: next.days.previousOrders,
-    previousSessionsDays: next.days.previousVisits,
-    previousPurchasesDays: next.days.previousPurchases,
   });
   listeners.forEach((listener) => listener());
 }

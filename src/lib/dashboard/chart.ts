@@ -16,14 +16,31 @@ export type ChartSpan = {
   end: Date;
 };
 
-const CHART_END = new Date(2026, 9, 13);
+const HISTORY_DAYS = 1096;
+const storeDay = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jerusalem" });
 
-export function spanFromRangeId(range: RangeId, end = CHART_END): ChartSpan {
+/** The store's current day, the same on the server and in the browser. */
+export function storeToday() {
+  const [year = 0, month = 1, day = 1] = storeDay.format(new Date()).split("-").map(Number);
+  return new Date(year, month - 1, day);
+}
+
+export function daysAgo(date: Date) {
+  return Math.round((storeToday().getTime() - new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()) / 86400000);
+}
+
+export function spanFromRangeId(range: RangeId, end = storeToday()): ChartSpan {
   return range === "1" ? { days: 1, hourly: true, end } : { days: Number(range), hourly: false, end };
 }
 
 export function isHourlySpan(range: RangeId | ChartSpan) {
   return typeof range === "string" ? range === "1" : range.hourly;
+}
+
+/** Today is still running, so its line stops at the current hour. */
+export function isTodaySpan(range: RangeId | ChartSpan) {
+  const span = resolveSpan(range);
+  return span.hourly && daysAgo(span.end) === 0;
 }
 
 function resolveSpan(range: RangeId | ChartSpan): ChartSpan {
@@ -324,10 +341,6 @@ type LiveTrafficSeries = {
   ordersDays: number[];
   sessionsDays: number[];
   purchasesDays: number[];
-  previousSalesDays: number[];
-  previousOrdersDays: number[];
-  previousSessionsDays: number[];
-  previousPurchasesDays: number[];
 };
 
 let liveSeries: LiveTrafficSeries | null = null;
@@ -390,27 +403,25 @@ function emptySeries(pointCount: number): Series {
 
 function buildBundle(range: RangeId | ChartSpan) {
   const span = resolveSpan(range);
-  const pointCount = span.hourly ? 24 : Math.max(2, Math.min(span.days, 366));
+  const pointCount = span.hourly ? 24 : Math.max(1, Math.min(span.days, HISTORY_DAYS));
   const hourly = span.hourly;
   if (liveMetrics) {
     const current = emptySeries(pointCount);
     const previous = emptySeries(pointCount);
-    if (liveSeries && hourly && pointCount === 24) {
+    const back = daysAgo(span.end);
+    if (liveSeries && hourly && back === 1) {
+      paintLive(current, liveSeries.previousSalesHours, liveSeries.previousOrdersHours, liveSeries.previousSessionsHours, liveSeries.previousPurchasesHours);
+    } else if (liveSeries && hourly) {
       paintLive(current, liveSeries.salesHours, liveSeries.ordersHours, liveSeries.sessionsHours, liveSeries.purchasesHours);
       paintLive(previous, liveSeries.previousSalesHours, liveSeries.previousOrdersHours, liveSeries.previousSessionsHours, liveSeries.previousPurchasesHours);
-    } else if (liveSeries && !hourly && pointCount > 0 && pointCount <= liveSeries.salesDays.length) {
-      const windowFor = (earlier: number[], recent: number[]) => {
-        const timeline = earlier.concat(recent);
-        const end = timeline.length;
-        return {
-          current: timeline.slice(end - pointCount),
-          previous: timeline.slice(end - pointCount * 2, end - pointCount),
-        };
-      };
-      const sales = windowFor(liveSeries.previousSalesDays, liveSeries.salesDays);
-      const orders = windowFor(liveSeries.previousOrdersDays, liveSeries.ordersDays);
-      const sessions = windowFor(liveSeries.previousSessionsDays, liveSeries.sessionsDays);
-      const purchases = windowFor(liveSeries.previousPurchasesDays, liveSeries.purchasesDays);
+    } else if (liveSeries) {
+      const daysFrom = (days: number[], offset: number) =>
+        Array.from({ length: pointCount }, (_, index) => days[days.length - offset - pointCount + index] ?? 0);
+      const windowFor = (days: number[]) => ({ current: daysFrom(days, back), previous: daysFrom(days, back + pointCount) });
+      const sales = windowFor(liveSeries.salesDays);
+      const orders = windowFor(liveSeries.ordersDays);
+      const sessions = windowFor(liveSeries.sessionsDays);
+      const purchases = windowFor(liveSeries.purchasesDays);
       paintLive(current, sales.current, orders.current, sessions.current, purchases.current);
       paintLive(previous, sales.previous, orders.previous, sessions.previous, purchases.previous);
     }
@@ -509,14 +520,18 @@ export function buildMetricChart(range: RangeId | ChartSpan, metric: MetricId, h
   const previousValues = bundle.previous[metric];
   const nice = niceCeil(Math.max(...currentValues, ...previousValues, 0) * 1.05);
   const yOf = (value: number) => 10 + (1 - value / nice) * 180;
-  const xOf = (index: number) => (index / (pointCount - 1)) * 800;
+  const shareOf = (index: number) => (pointCount > 1 ? index / (pointCount - 1) : 0.5);
+  const xOf = (index: number) => shareOf(index) * 800;
   const toPoints = (values: number[]) => values.map((value, index) => ({ x: xOf(index), y: yOf(value) }));
   const smooth = options.smooth ?? false;
   const currentPoints = toPoints(currentValues);
-  const current = linePath(currentPoints, smooth);
-  const previous = linePath(toPoints(previousValues), smooth);
+  // A single daily figure has no line to draw, so it is shown as a level across the chart.
+  const drawLine = (points: Array<{ x: number; y: number }>) =>
+    pointCount === 1 ? points.map((point) => `M0,${point.y.toFixed(1)}L800,${point.y.toFixed(1)}`).join("") : linePath(points, smooth);
+  const current = drawLine(currentPoints);
+  const previous = drawLine(toPoints(previousValues));
   const last = currentPoints[currentPoints.length - 1];
-  const area = last ? `${current}L${last.x.toFixed(1)},190L0,190Z` : "";
+  const area = last ? `${current}L${(pointCount > 1 ? last.x : 800).toFixed(1)},190L0,190Z` : "";
 
   const axisNumber = (value: number) => (Number.isInteger(value) ? formatInteger(value) : value.toFixed(1));
   const yFormat =
@@ -535,9 +550,11 @@ export function buildMetricChart(range: RangeId | ChartSpan, metric: MetricId, h
   const labelAt = (index: number) => (hourly ? `${String(index).padStart(2, "0")}:00` : formatDay(dayAt(index, 0)));
   const tickCount = options.tickCount ?? 5;
   const xTicks =
-    hourly && tickCount > 5
-      ? [0, 3, 6, 9, 12, 15, 18, 21].map((index) => labelAt(index))
-      : [0, 1, 2, 3, 4].map((step) => labelAt(Math.round((step * (pointCount - 1)) / 4)));
+    pointCount === 1
+      ? [labelAt(0)]
+      : hourly && tickCount > 5
+        ? [0, 3, 6, 9, 12, 15, 18, 21].map((index) => labelAt(index))
+        : [0, 1, 2, 3, 4].map((step) => labelAt(Math.round((step * (pointCount - 1)) / 4)));
   const ySteps = options.ySteps ?? 2;
   const yTicks = Array.from({ length: ySteps + 1 }, (_, step) => ySteps - step).map((step) => {
     const value = (nice * step) / ySteps;
@@ -546,8 +563,21 @@ export function buildMetricChart(range: RangeId | ChartSpan, metric: MetricId, h
 
   const active = hover != null && hover >= 0 && hover <= cutoff;
   const tipFormat = (value: number) => showValue(definition.format, value);
-  const yesterday = new Date(end);
-  yesterday.setDate(end.getDate() - 1);
+  const dayName = (date: Date) => {
+    const back = daysAgo(date);
+    return back === 0 ? "היום" : back === 1 ? "אתמול" : formatDay(date);
+  };
+  const spanLabel = (from: Date, to: Date) => {
+    if (from.getTime() === to.getTime()) return `${formatDay(to)} ${to.getFullYear()}`;
+    const fromYear = from.getFullYear() === to.getFullYear() ? "" : ` ${from.getFullYear()}`;
+    return `${formatDay(from)}${fromYear}–${formatDay(to)} ${to.getFullYear()}`;
+  };
+  const dayCount = hourly ? 1 : pointCount;
+  const spanDay = (index: number, offset: number) => {
+    const date = new Date(end);
+    date.setDate(date.getDate() - (dayCount - 1 - index) - offset);
+    return date;
+  };
 
   const chart: ChartModel = {
     title: definition.label,
@@ -558,17 +588,15 @@ export function buildMetricChart(range: RangeId | ChartSpan, metric: MetricId, h
     yTicks,
     pointCount,
     hasHover: active,
-    hx: active ? `${(hover / (pointCount - 1)) * 100}%` : "0%",
+    hx: active ? `${shareOf(hover) * 100}%` : "0%",
     hy: active ? `${yOf(currentValues[hover] ?? 0)}px` : "0px",
-    tipTransform: active ? (hover / (pointCount - 1) > 0.62 ? "translateX(-104%)" : "translateX(8px)") : "none",
-    tipDate: active ? (hourly ? `היום, ${labelAt(hover)}` : formatDay(dayAt(hover, 0))) : "",
-    tipPrevDate: active ? (hourly ? `אתמול, ${labelAt(hover)}` : formatDay(dayAt(hover, pointCount))) : "",
+    tipTransform: active ? (shareOf(hover) > 0.62 ? "translateX(-104%)" : "translateX(8px)") : "none",
+    tipDate: active ? (hourly ? `${dayName(end)}, ${labelAt(hover)}` : formatDay(dayAt(hover, 0))) : "",
+    tipPrevDate: active ? (hourly ? `${dayName(spanDay(0, 1))}, ${labelAt(hover)}` : formatDay(dayAt(hover, pointCount))) : "",
     tipCurrent: active ? tipFormat(currentValues[hover] ?? 0) : "",
     tipPrevious: active ? tipFormat(previousValues[hover] ?? 0) : "",
-    currentLabel: hourly ? `${formatDay(end)} 2026` : `${formatDay(dayAt(0, 0))}–${formatDay(end)} 2026`,
-    previousLabel: hourly
-      ? `${formatDay(yesterday)} 2026`
-      : `${formatDay(dayAt(0, pointCount))}–${formatDay(dayAt(pointCount - 1, pointCount))} 2026`,
+    currentLabel: spanLabel(spanDay(0, 0), spanDay(dayCount - 1, 0)),
+    previousLabel: spanLabel(spanDay(0, dayCount), spanDay(dayCount - 1, dayCount)),
   };
 
   return chart;

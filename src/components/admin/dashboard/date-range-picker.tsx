@@ -2,13 +2,11 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
-import type { ChartSpan } from "@/lib/dashboard/chart";
+import { daysAgo, storeToday, type ChartSpan } from "@/lib/dashboard/chart";
 
 const WEEKDAYS = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ש׳"];
 const MONTHS = ["ינואר", "פברואר", "מרץ", "אפריל", "מאי", "יוני", "יולי", "אוגוסט", "ספטמבר", "אוקטובר", "נובמבר", "דצמבר"];
 const MONTHS_SHORT = ["ינו׳", "פבר׳", "מרץ", "אפר׳", "מאי", "יוני", "יולי", "אוג׳", "ספט׳", "אוק׳", "נוב׳", "דצמ׳"];
-
-export const STORE_TODAY = new Date(2026, 9, 13);
 
 export type DashboardWindow = {
   label: string;
@@ -122,7 +120,7 @@ function quarterBounds(year: number, quarter: number) {
   };
 }
 
-export function windowForPreset(id: string, today = STORE_TODAY): { start: Date; end: Date } | null {
+export function windowForPreset(id: string, today = storeToday()): { start: Date; end: Date } | null {
   const end = startOfDay(today);
   if (id === "today") return { start: end, end };
   if (id === "yesterday") {
@@ -148,7 +146,8 @@ export function windowForPreset(id: string, today = STORE_TODAY): { start: Date;
 }
 
 export function defaultDashboardWindow(): DashboardWindow {
-  const range = windowForPreset("last-30") ?? { start: STORE_TODAY, end: STORE_TODAY };
+  const today = storeToday();
+  const range = windowForPreset("last-30", today) ?? { start: today, end: today };
   return { label: "30 הימים האחרונים", preset: "last-30", ...range };
 }
 
@@ -156,7 +155,9 @@ export function spanFromWindow(window: DashboardWindow): ChartSpan {
   const start = startOfDay(window.start);
   const end = startOfDay(window.end);
   const days = Math.max(1, daysInclusive(start, end));
-  return { days, hourly: days === 1, end };
+  // Hours are kept for today and yesterday only. An earlier day is a single daily figure.
+  const back = daysAgo(end);
+  return { days, hourly: days === 1 && (back === 0 || back === 1), end };
 }
 
 function presetLabel(id: string) {
@@ -255,7 +256,7 @@ export function DateRangePicker({
   value,
   onApply,
   onClose,
-  today = STORE_TODAY,
+  today = storeToday(),
 }: {
   anchor: HTMLElement;
   value: DashboardWindow;

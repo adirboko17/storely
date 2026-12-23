@@ -307,16 +307,9 @@ function dayOffset(date: Date, today: Date) {
   return Math.round((startOfDay(today).getTime() - startOfDay(date).getTime()) / DAY_MS);
 }
 
-function atOffset(recent: number[], earlier: number[], offset: number) {
-  if (offset < 0) return 0;
-  const series = offset < recent.length ? recent : earlier;
-  const index = (offset < recent.length ? recent.length - 1 - offset : earlier.length - 1 - (offset - recent.length));
-  return index >= 0 && index < series.length ? series[index] ?? 0 : 0;
-}
-
-function spanPoints(recent: number[], earlier: number[], from: number, to: number) {
+function spanPoints(days: number[], from: number, to: number) {
   const points: number[] = [];
-  for (let offset = from; offset >= to; offset -= 1) points.push(atOffset(recent, earlier, offset));
+  for (let offset = from; offset >= to; offset -= 1) points.push(days[days.length - 1 - offset] ?? 0);
   return points;
 }
 
@@ -359,35 +352,35 @@ export function buildTrafficOverview(traffic: StoreTraffic, window: AnalyticsWin
     ? traffic.today.salesByHour
     : hourlyYesterday
       ? traffic.yesterday.salesByHour
-      : spanPoints(traffic.days.sales, traffic.days.previousSales, from, to);
+      : spanPoints(traffic.days.sales, from, to);
   const salesPrevious = hourlyToday
     ? traffic.yesterday.salesByHour
-    : spanPoints(traffic.days.sales, traffic.days.previousSales, from + length, to + length);
+    : spanPoints(traffic.days.sales, from + length, to + length);
   const ordersCurrent = hourlyToday
     ? traffic.today.ordersByHour
     : hourlyYesterday
       ? traffic.yesterday.ordersByHour
-      : spanPoints(traffic.days.orders, traffic.days.previousOrders, from, to);
+      : spanPoints(traffic.days.orders, from, to);
   const ordersPrevious = hourlyToday
     ? traffic.yesterday.ordersByHour
-    : spanPoints(traffic.days.orders, traffic.days.previousOrders, from + length, to + length);
+    : spanPoints(traffic.days.orders, from + length, to + length);
   const visitsCurrent = hourlyToday
     ? traffic.today.visitsByHour
     : hourlyYesterday
       ? traffic.yesterday.visitsByHour
-      : spanPoints(traffic.days.visits, traffic.days.previousVisits, from, to);
+      : spanPoints(traffic.days.visits, from, to);
   const visitsPrevious = hourlyToday
     ? traffic.yesterday.visitsByHour
-    : spanPoints(traffic.days.visits, traffic.days.previousVisits, from + length, to + length);
+    : spanPoints(traffic.days.visits, from + length, to + length);
   // Conversion counts purchases on the site only. A manual order has no visit behind it.
   const purchasesCurrent = hourlyToday
     ? traffic.today.purchasesByHour
     : hourlyYesterday
       ? traffic.yesterday.purchasesByHour
-      : spanPoints(traffic.days.purchases, traffic.days.previousPurchases, from, to);
+      : spanPoints(traffic.days.purchases, from, to);
   const purchasesPrevious = hourlyToday
     ? traffic.yesterday.purchasesByHour
-    : spanPoints(traffic.days.purchases, traffic.days.previousPurchases, from + length, to + length);
+    : spanPoints(traffic.days.purchases, from + length, to + length);
   const salesTotal = sum(salesCurrent);
   const salesBefore = sum(salesPrevious);
   const ordersTotal = sum(ordersCurrent);

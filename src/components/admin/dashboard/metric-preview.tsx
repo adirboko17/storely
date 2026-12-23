@@ -6,6 +6,7 @@ import {
   METRIC_CATALOG,
   buildMetricChart,
   isHourlySpan,
+  isTodaySpan,
   type ChartSpan,
   type MetricCard,
   type MetricId,
@@ -75,7 +76,7 @@ export function MetricPreview({
   const chart = useMemo(
     () =>
       buildMetricChart(range, card.id, hover, {
-        cutoff: isHourlySpan(range) && hour != null ? hour : null,
+        cutoff: isTodaySpan(range) && hour != null ? hour : null,
         smooth: true,
         tickCount: isHourlySpan(range) ? 8 : 5,
         ySteps: 3,
@@ -230,7 +231,7 @@ export function MetricPreview({
               onMouseMove={(event) => {
                 const rect = event.currentTarget.getBoundingClientRect();
                 const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
-                const limit = isHourlySpan(range) && hour != null ? hour : chart.pointCount - 1;
+                const limit = isTodaySpan(range) && hour != null ? hour : chart.pointCount - 1;
                 const index = Math.min(limit, Math.round(ratio * (chart.pointCount - 1)));
                 setHover((current) => (current === index ? current : index));
               }}

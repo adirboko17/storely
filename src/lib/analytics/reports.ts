@@ -141,11 +141,8 @@ function offsetFromToday(date: Date, today: Date) {
   return Math.round((startOfDay(today).getTime() - startOfDay(date).getTime()) / DAY_MS);
 }
 
-function seriesAt(recent: number[], earlier: number[], offset: number) {
-  if (offset < 0) return 0;
-  if (offset < recent.length) return recent[recent.length - 1 - offset] ?? 0;
-  const earlierOffset = offset - recent.length;
-  return earlierOffset >= 0 && earlierOffset < earlier.length ? earlier[earlier.length - 1 - earlierOffset] ?? 0 : 0;
+function seriesAt(series: number[], offset: number) {
+  return series[series.length - 1 - offset] ?? 0;
 }
 
 function sum(values: number[]) {
@@ -249,8 +246,7 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
   });
 
   const trafficField = (field: "sales" | "orders" | "visits" | "purchases") => {
-    const recent = input.traffic.days[field];
-    const earlier = input.traffic.days[({ sales: "previousSales", orders: "previousOrders", visits: "previousVisits", purchases: "previousPurchases" } as const)[field]];
+    const series = input.traffic.days[field];
     const hours = ({ sales: "salesByHour", orders: "ordersByHour", visits: "visitsByHour", purchases: "purchasesByHour" } as const)[field];
     if (length === 1) {
       const offset = offsetFromToday(days[0] ?? anchor, anchor);
@@ -271,8 +267,8 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
       hourly: false,
       points: days.map((day) => ({
         label: formatDay(day),
-        current: seriesAt(recent, earlier, offsetFromToday(day, anchor)),
-        previous: seriesAt(recent, earlier, offsetFromToday(day, anchor) + length),
+        current: seriesAt(series, offsetFromToday(day, anchor)),
+        previous: seriesAt(series, offsetFromToday(day, anchor) + length),
       })),
     };
   };
