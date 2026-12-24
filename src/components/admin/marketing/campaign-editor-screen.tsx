@@ -100,7 +100,7 @@ function Results({ campaign, stats }: { campaign: MarketingCampaign; stats: Camp
         <Metric label="הכנסות" value={formatMoney0(stats?.revenue ?? 0)} sub={`${formatInteger(stats?.orders ?? 0)} הזמנות`} />
       </div>
       {stats?.unsubscribed ? <p className="m-0 text-[13px] text-[#4a4a4a]">{formatInteger(stats.unsubscribed)} הסירו את עצמם מהדיוור.</p> : null}
-      {stats?.lastFailure ? <p className="m-0 rounded-lg bg-[#fdf4f2] px-3 py-2 text-[13px] text-[#8e1f0b]">שגיאה אחרונה: {stats.lastFailure}</p> : null}
+      {stats?.lastFailure ? <p className="m-0 rounded-lg bg-[#fdf4f2] px-3 py-2 text-[13px] text-[#8e1f0b]">שגיאה אחרונה בשליחה: {stats.lastFailure === "invalid" ? "כתובת מייל לא תקינה" : stats.lastFailure}</p> : null}
     </section>
   );
 }

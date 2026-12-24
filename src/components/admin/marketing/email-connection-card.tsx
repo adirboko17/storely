@@ -83,6 +83,9 @@ export function EmailConnectionCard({ onChange }: { onChange?: (status: EmailDel
   const connected = status?.connected === true;
   const domainOk = status?.domainStatus === "verified";
   const fullKey = status?.keyScope === "full";
+  const trackingHost = status?.trackingRecord
+    ? (status.trackingRecord.includes(".") ? status.trackingRecord : `${status.trackingRecord}.${status.domain || status.fromEmail.split("@")[1] || ""}`)
+    : "";
 
   return (
     <section className="flex flex-col gap-3 rounded-[14px] bg-white p-4 shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
@@ -111,12 +114,22 @@ export function EmailConnectionCard({ onChange }: { onChange?: (status: EmailDel
         <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
           <Check ok={fullKey} label="מפתח API" detail={fullKey ? "Full access" : status.keyScope === "sending" ? "מוגבל לשליחה בלבד" : status.keyScope === "invalid" ? "Resend דחה את המפתח" : "עוד לא נבדק"} />
           <Check ok={domainOk} label={`דומיין ${status.domain || status.fromEmail.split("@")[1] || ""}`} detail={domainOk ? "מאומת" : status.domainStatus === "unknown" ? "עוד לא נבדק" : "לא מאומת"} />
-          <Check ok={status.tracking} label="מדידת פתיחות והקלקות" detail={status.tracking ? "פעילה" : "כבויה"} />
+          <Check ok={status.tracking} label="מדידת פתיחות והקלקות" detail={status.tracking ? "פעילה" : status.trackingRecord ? "ממתינה לרשומת DNS" : "כבויה"} />
           <Check ok={status.webhook} label="דיווח אירועים מ-Resend" detail={status.webhook ? "מחובר" : "לא מחובר"} />
           <Check ok label="קישור הסרה מרשימת התפוצה" detail="נוסף לכל מייל שיווקי" />
         </ul>
       ) : null}
-      {connected && !editing && status?.lastError ? <p className="m-0 rounded-lg bg-[#fff5ea] px-3 py-2 text-[13px] leading-5 text-[#5e4200]">{status.lastError}</p> : null}
+      {connected && !editing && status && !status.tracking && status.trackingRecord ? (
+        <div className="rounded-lg bg-[#fff5ea] px-3 py-2 text-[13px] leading-5 text-[#5e4200]">
+          <p className="m-0">כדי שהקמפיינים יראו פתיחות והקלקות, מוסיפים אצל ספק הדומיין רשומת CNAME ואז לוחצים בדיקה.</p>
+          <p className="m-0 mt-1" dir="ltr">
+            <b>{trackingHost}</b>
+            {" → "}
+            <b>{status.trackingValue}</b>
+          </p>
+        </div>
+      ) : null}
+      {connected && !editing && status?.lastError && (status.tracking || !status.trackingRecord) ? <p className="m-0 rounded-lg bg-[#fff5ea] px-3 py-2 text-[13px] leading-5 text-[#5e4200]">{status.lastError}</p> : null}
 
       {!connected || editing ? (
         <div className="flex flex-col gap-3">
@@ -135,7 +148,7 @@ export function EmailConnectionCard({ onChange }: { onChange?: (status: EmailDel
             </label>
           </div>
           <p className="m-0 text-[13px] leading-5 text-[#4a4a4a]">
-            ב-Resend: מוסיפים את הדומיין של החנות ומאמתים אותו, ואז יוצרים API key עם הרשאת Full access. עם הרשאה כזו Storely מפעיל לבד את מדידת הפתיחות וההקלקות.
+            ב-Resend: מוסיפים את הדומיין של החנות ומאמתים אותו, ואז יוצרים API key עם הרשאת Full access. עם הרשאה כזו Storely מפעיל את מדידת הפתיחות וההקלקות, ואם חסרה רשומת DNS היא תופיע כאן.
           </p>
           <div className="flex flex-wrap justify-end gap-2">
             {connected ? <button type="button" className="h-8 rounded-lg border-0 bg-white px-3 text-sm font-semibold text-[#8e1f0b] shadow-[0_0_0_1px_#d4d4d4]" disabled={busy !== ""} onClick={() => void run("disconnect")}>{busy === "disconnect" ? "מנתקים…" : "ניתוק"}</button> : null}
