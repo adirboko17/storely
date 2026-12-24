@@ -34,6 +34,7 @@ function emailBadge(checkout: LiveCheckout) {
 }
 
 function recoveryBadge(checkout: LiveCheckout) {
+  if (checkout.held?.length) return { label: "שולם · ממתין לבדיקה", background: "#fedad9", color: "#8e1f0b" };
   return checkout.recovered
     ? { label: "שוחזרה", background: "#cdfee1", color: "#0c5132" }
     : { label: "לא שוחזרה", background: "#ffd6a4", color: "#5e4200" };
@@ -47,6 +48,7 @@ export function AbandonedListScreen() {
   const hostname = getStoreIdentity().hostname;
   const checkoutsReady = useAdminSlice("checkouts");
   const checkouts = listLiveCheckouts();
+  const heldCount = checkouts.filter((checkout) => checkout.held?.length).length;
   const [status, setStatus] = useState<StatusFilter>("open");
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -108,6 +110,12 @@ export function AbandonedListScreen() {
           ייצוא
         </button>
       </div>
+
+      {heldCount ? (
+        <div className="mx-3 mb-2 rounded-xl bg-[#fedad9] px-4 py-3 text-sm text-[#8e1f0b]">
+          {heldCount === 1 ? "יש עגלה אחת" : `יש ${heldCount} עגלות`} שבהן Hyp אישר חיוב אבל לא נוצרה הזמנה. פתחו את העגלה כדי ליצור הזמנה או לסמן שהתשלום טופל.
+        </div>
+      ) : null}
 
       <div className="mx-3 flex min-h-[42px] flex-wrap items-center gap-1.5 rounded-xl bg-white p-1.5 shadow-[0_0_0_1px_rgba(0,0,0,.08)]">
         {selected.length === 0 ? (

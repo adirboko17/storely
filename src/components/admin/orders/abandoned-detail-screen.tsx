@@ -2,12 +2,14 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
+import { resolveHeldPayment, type HeldDecision } from "@/app/admin/orders/abandoned/actions";
 import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { SlicePending, useAdminSlice } from "@/components/admin/slice-pending";
 import { CopyIcon, softButton } from "@/components/admin/orders/chrome";
 import { Icon } from "@/components/ui/icon";
-import { abandonedSlug, checkoutLabel } from "@/data/mock/abandoned";
+import { abandonedSlug, checkoutLabel, type HeldPayment } from "@/data/mock/abandoned";
+import { refreshRecentOrders, reloadAdminSlice } from "@/data/live/admin-slices";
 import { checkoutRecoveryHref, getStoreIdentity, subscribeStoreIdentity } from "@/data/live/store-identity";
 import { getCatalogVersion, listCatalogProducts, subscribeCatalog } from "@/data/mock/catalog-session";
 import { getOrderSessionVersion, listLiveCheckouts, patchCheckout, subscribeOrderSession } from "@/data/mock/order-session";
@@ -41,6 +43,63 @@ function knownProduct(title: string): Product | null {
     .sort((left, right) => right.title.length - left.title.length)[0] ?? null;
 }
 
+function HeldPaymentsCard({ held }: { held: HeldPayment[] }) {
+  const { toast } = useAdmin();
+  const [busy, setBusy] = useState("");
+
+  function decide(payment: HeldPayment, decision: HeldDecision) {
+    const question = decision === "order"
+      ? `ליצור הזמנה על החיוב של ${formatMoney(payment.amount)}? כדאי לוודא קודם ב-Hyp שהחיוב באמת קיים.`
+      : `לסמן שהחיוב של ${formatMoney(payment.amount)} טופל בלי הזמנה? עשו את זה רק אחרי שזיכיתם אותו ב-Hyp, או אם התברר שלא היה חיוב.`;
+    if (!window.confirm(question)) return;
+    const storeId = getStoreIdentity().storeId;
+    setBusy(payment.id);
+    void resolveHeldPayment(storeId, payment.id, decision).then(async (result) => {
+      setBusy("");
+      if ("error" in result) {
+        toast(result.error);
+        return;
+      }
+      toast(decision === "order" ? `נוצרה הזמנה ${result.orderNumber}` : "התשלום סומן כטופל");
+      await reloadAdminSlice(storeId, "checkouts");
+      if (decision === "order") void refreshRecentOrders(storeId);
+    });
+  }
+
+  return (
+    <section className="flex flex-col gap-3 rounded-[14px] bg-[#fedad9] p-4 text-[#5e1508]">
+      <div className="font-semibold">Hyp אישר חיוב על העגלה הזו, אבל לא נוצרה הזמנה</div>
+      <p className="m-0 text-sm leading-relaxed">
+        הלקוח חויב והמערכת לא הצליחה לאשר את התשלום, ולכן לא שמרה הזמנה. בדקו ב-Hyp שהחיוב קיים, ואז צרו הזמנה. אם יש כמה חיובים על אותה עגלה, זכו את המיותרים ב-Hyp וסמנו אותם כטופלו.
+      </p>
+      {held.map((payment) => (
+        <div key={payment.id} className="flex flex-wrap items-center gap-2 rounded-[10px] bg-white/60 px-3 py-2 text-sm">
+          <b dir="ltr">{formatMoney(payment.amount)}</b>
+          <span>{checkoutWhen(payment.at, "")}</span>
+          {payment.problem ? <span className="basis-full text-[13px] text-[#8e1f0b]">{payment.problem}</span> : null}
+          <span className="flex-1" />
+          <button
+            type="button"
+            disabled={Boolean(busy)}
+            onClick={() => decide(payment, "order")}
+            className="h-[30px] rounded-[10px] border-0 bg-[#1a1a1a] px-3 text-sm font-semibold text-white disabled:opacity-50"
+          >
+            {busy === payment.id ? "רגע…" : "יצירת הזמנה"}
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(busy)}
+            onClick={() => decide(payment, "dismiss")}
+            className="h-[30px] rounded-[10px] border-0 bg-white px-3 text-sm font-semibold text-ink shadow-[0_0_0_1px_#d4d4d4] disabled:opacity-50"
+          >
+            לא נדרשת הזמנה
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 export function AbandonedDetailScreen({ checkoutId }: { checkoutId: string }) {
   const router = useRouter();
   const { toast, narrow } = useAdmin();
@@ -56,9 +115,12 @@ export function AbandonedDetailScreen({ checkoutId }: { checkoutId: string }) {
 
   const previous = index > 0 ? checkouts[index - 1] : null;
   const next = index < checkouts.length - 1 ? checkouts[index + 1] : null;
-  const recovery = checkout.recovered
-    ? { label: "שוחזרה", background: "#cdfee1", color: "#0c5132" }
-    : { label: "לא שוחזרה", background: "#ffd6a4", color: "#5e4200" };
+  const held = checkout.held ?? [];
+  const recovery = held.length
+    ? { label: "שולם · ממתין לבדיקה", background: "#fedad9", color: "#8e1f0b" }
+    : checkout.recovered
+      ? { label: "שוחזרה", background: "#cdfee1", color: "#0c5132" }
+      : { label: "לא שוחזרה", background: "#ffd6a4", color: "#5e4200" };
   const email = checkout.sent
     ? { label: "נשלח", background: "#cdfee1", color: "#0c5132" }
     : { label: "לא נשלח", background: "#ffd6a4", color: "#5e4200" };
@@ -134,7 +196,9 @@ export function AbandonedDetailScreen({ checkoutId }: { checkoutId: string }) {
             <div className="mt-0.5 text-sm text-[#4a4a4a]">{region}, {fullDate}</div>
           </div>
 
-          {!checkout.recovered ? (
+          {held.length ? <HeldPaymentsCard held={held} /> : null}
+
+          {!checkout.recovered && !held.length ? (
             <div className="flex flex-col gap-3 rounded-[14px] bg-[#d8f3fb] p-4">
               <div className="flex items-center gap-2 text-[#0b3b4b]">
                 <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden>

@@ -20,7 +20,7 @@ STORELY_SUPABASE_URL=${url}
 STORELY_PUBLISHABLE_KEY=${key}
 STORELY_TRACKING_KEY=${input.trackingKey}
 
-מפתחות הסליקה נשמרים ב-Storely, לא באתר. החיוב נשלח במטבע currency שמגיע מ-storefront_shop ומ-quote_storefront: ILS, USD או EUR. באישור ההזמנה השרת קורא ל-begin_storefront_payment ומעביר את הלקוח לכתובת url שחוזרת. אחרי חזרה מדף התשלום השרת קורא ל-complete_storefront_payment עם מחרוזת השאילתה כפי שהגיעה, בלי לסדר אותה מחדש.
+מפתחות הסליקה נשמרים ב-Storely, לא באתר. החיוב נשלח במטבע currency שמגיע מ-storefront_shop ומ-quote_storefront: ILS, USD או EUR. באישור ההזמנה השרת קורא ל-begin_storefront_payment ומעביר את הלקוח לכתובת url שחוזרת. אחרי חזרה מדף התשלום השרת קורא קודם ל-note_storefront_payment_return ואחר כך ל-complete_storefront_payment, בשתיהן עם מחרוזת השאילתה כפי שהגיעה, בלי לסדר אותה מחדש. אם complete_storefront_payment מחזירה received: true, או שהקריאה נכשלה אחרי ש-CCode=0, הלקוח כבר חויב: מציגים "התשלום התקבל" בלי כפתור חזרה לתשלום, כי ההזמנה תטופל בממשק הניהול. גם begin_storefront_payment יכולה להחזיר received: true עם reason, ואז מציגים את reason ולא פותחים תשלום.
 
 hostname בכל קריאה הוא ה-Host ששירת את הבקשה, בלי פרוטוקול ובלי נתיב. שלח רק אם הוא ${hostLine}.
 visitor_key נשמר בעוגייה: 16 עד 80 תווים, רק אותיות, ספרות, _ ו-.
@@ -58,7 +58,7 @@ design.layout הוא modal, bar או corner. design.blocks שהאתר מציג: 
 אל תפתחו פופאפ כשתפריט, חיפוש, חשבון או סל פתוחים. סוגרים ברקע אם closeOnOverlay, ב-Escape ובכפתור. modal נועל גלילה. כבדו prefers-reduced-motion.
 design.overlay הוא אחוז הכהיה מ-0 עד 80, לא אטימות בין 0 ל-1. 46 הוא הרקע הרגיל, קצת שקוף. ב-modal הרקע מאחורי הכרטיס הוא rgba(20,16,14, overlay/100). אם המספר גדול מ-1 מחלקים אותו ב-100. אסור רקע שחור אטום, והאתר נשאר נראה מאחורי ההכהיה.
 
-קופון נוצר ב-CMS. בסל קוראים ל-quote_storefront עם lines, code, shipping_name, customer_email ו-gift_code. המחיר, ההנחה, המשלוח והמטבע מגיעים מהתשובה.
+קופון נוצר ב-CMS. בסל קוראים ל-quote_storefront עם lines, code, shipping_name, customer_email ו-gift_code. המחיר, ההנחה, המשלוח והמטבע מגיעים מהתשובה. משלוח חינם אוטומטי מצטרף לכל קופון, והמינימום שלו נבדק על הסכום אחרי ההנחה. freeShipping=true אומר שכל אפשרויות המשלוח חינם. אחרי שהתשובה הגיעה, הציגו משלוח חינם לפי freeShipping ולא לפי חישוב באתר.
 כל שורה ב-lines היא variantId ו-quantity. אם הלקוח בחר באנדל, מארז כמות של אותו מוצר, הוסיפו לשורה bundle: true ו-bundleQty עם מספר היחידות במארז. quantity נשאר מספר הבקבוקים. בלי זה הקופה מחייבת כל בקבוק במחיר המלא, והשילוב "משתלבת עם באנדלים" לא יכול לחול.
 אם התשובה מכילה addGift=true, הוסיפו לעגלה את giftVariantId בכמות giftQuantity, ואז קראו שוב ל-quote_storefront לפני שמציגים את הסכום. בלי זה קוד של מוצר תמורת מוצר נראה פעיל, אבל המוצר במתנה לא נכנס לסל וההנחה נשארת 0. אחרי שהמתנה בעגלה, discount הוא מחיר המתנה. אם bundleBlocked=true, הקוד לא חל כי המוצר הנדרש נקנה בבאנדל וההנחה לא מסומנת כמשתלבת עם באנדלים.
 

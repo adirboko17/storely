@@ -6,7 +6,7 @@ import { useAdmin } from "@/components/admin/layout/admin-provider";
 import { softButton } from "@/components/admin/orders/chrome";
 import { SlicePending, useAdminSlice, useOrderCatalog } from "@/components/admin/slice-pending";
 import { Icon } from "@/components/ui/icon";
-import { reloadAdminSlice } from "@/data/live/admin-slices";
+import { isAdminSliceReady, reloadAdminSlice } from "@/data/live/admin-slices";
 import { getStoreIdentity, getStoreIdentityVersion, subscribeStoreIdentity } from "@/data/live/store-identity";
 import { writeStore } from "@/data/live/write";
 import { getCatalogVersion, listCatalogProducts, subscribeCatalog } from "@/data/mock/catalog-session";
@@ -228,8 +228,13 @@ export function CreateOrderScreen({ orderId }: { orderId?: number } = {}) {
       const needle = productQuery.trim().toLowerCase();
       if (!needle) return true;
       return `${product.title} ${product.variant} ${product.sku}`.toLowerCase().includes(needle);
-    })
-    .slice(0, 30);
+    });
+
+  // The catalog loads once per visit to the admin. Read it again here, so a product added since then is in the list.
+  useEffect(() => {
+    const storeId = getStoreIdentity().storeId;
+    if (storeId && isAdminSliceReady("catalog")) void reloadAdminSlice(storeId, "catalog");
+  }, []);
 
   useEffect(() => {
     const query = customerQuery.trim();
@@ -580,7 +585,7 @@ export function CreateOrderScreen({ orderId }: { orderId?: number } = {}) {
                     const out = product.trackInventory !== false && product.stock <= 0;
                     return (
                       <button key={product.sourceId} type="button" onMouseDown={(event) => event.preventDefault()} onClick={() => addProduct(product)} className="flex w-full items-center gap-3 rounded-lg border-0 bg-white px-2.5 py-2 text-start hover:bg-[#f4f4f4]">
-                        {product.media?.[0] ? <img src={product.media[0]} alt="" className="size-9 rounded-md object-cover" /> : <span className="size-9 rounded-md bg-[#f1f1f1]" />}
+                        {product.media?.[0] ? <img src={product.media[0]} alt="" loading="lazy" className="size-9 rounded-md object-cover" /> : <span className="size-9 rounded-md bg-[#f1f1f1]" />}
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">{product.title}</span>
                           <span className={`block text-xs ${out ? "text-[#8a4b08]" : "text-ink-secondary"}`}>

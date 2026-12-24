@@ -7,6 +7,14 @@ export type AbandonedLine = {
   quantity: number;
 };
 
+export type HeldPayment = {
+  id: string;
+  amount: number;
+  at: string;
+  status: string;
+  problem: string;
+};
+
 export type AbandonedCheckout = {
   id: string;
   day: string;
@@ -26,6 +34,8 @@ export type AbandonedCheckout = {
   recovered: boolean;
   source: string;
   subscribed: boolean;
+  /** Charges Hyp approved for this cart that never became an order. */
+  held?: HeldPayment[];
 };
 
 const DAYS = [

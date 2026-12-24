@@ -141,11 +141,8 @@ function offsetFromToday(date: Date, today: Date) {
   return Math.round((startOfDay(today).getTime() - startOfDay(date).getTime()) / DAY_MS);
 }
 
-function seriesAt(recent: number[], earlier: number[], offset: number) {
-  if (offset < 0) return 0;
-  if (offset < recent.length) return recent[recent.length - 1 - offset] ?? 0;
-  const earlierOffset = offset - recent.length;
-  return earlierOffset >= 0 && earlierOffset < earlier.length ? earlier[earlier.length - 1 - earlierOffset] ?? 0 : 0;
+function seriesAt(series: number[], offset: number) {
+  return series[series.length - 1 - offset] ?? 0;
 }
 
 function sum(values: number[]) {
@@ -248,20 +245,14 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
     if (known == null || time < known) firstSeen.set(key, time);
   });
 
-  const trafficField = (field: "sales" | "orders" | "visits") => {
-    const recent = input.traffic.days[field];
-    const earlier = input.traffic.days[field === "sales" ? "previousSales" : field === "orders" ? "previousOrders" : "previousVisits"];
+  const trafficField = (field: "sales" | "orders" | "visits" | "purchases") => {
+    const series = input.traffic.days[field];
+    const hours = ({ sales: "salesByHour", orders: "ordersByHour", visits: "visitsByHour", purchases: "purchasesByHour" } as const)[field];
     if (length === 1) {
       const offset = offsetFromToday(days[0] ?? anchor, anchor);
       if (offset === 0 || offset === 1) {
-        const currentHours = field === "sales"
-          ? (offset === 0 ? input.traffic.today.salesByHour : input.traffic.yesterday.salesByHour)
-          : field === "orders"
-            ? (offset === 0 ? input.traffic.today.ordersByHour : input.traffic.yesterday.ordersByHour)
-            : (offset === 0 ? input.traffic.today.visitsByHour : input.traffic.yesterday.visitsByHour);
-        const previousHours = offset === 0
-          ? (field === "sales" ? input.traffic.yesterday.salesByHour : field === "orders" ? input.traffic.yesterday.ordersByHour : input.traffic.yesterday.visitsByHour)
-          : currentHours.map(() => 0);
+        const currentHours = offset === 0 ? input.traffic.today[hours] : input.traffic.yesterday[hours];
+        const previousHours = offset === 0 ? input.traffic.yesterday[hours] : currentHours.map(() => 0);
         return {
           hourly: true,
           points: currentHours.map((value, hour) => ({
@@ -276,8 +267,8 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
       hourly: false,
       points: days.map((day) => ({
         label: formatDay(day),
-        current: seriesAt(recent, earlier, offsetFromToday(day, anchor)),
-        previous: seriesAt(recent, earlier, offsetFromToday(day, anchor) + length),
+        current: seriesAt(series, offsetFromToday(day, anchor)),
+        previous: seriesAt(series, offsetFromToday(day, anchor) + length),
       })),
     };
   };
@@ -297,17 +288,17 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
 
   if (id === "sales-over-time") {
     const series = trafficField("sales");
-    return finish(definition, window, length, series.points, "סך הרכישות שנרשמו באתר.", series.hourly);
+    return finish(definition, window, length, series.points, "סך ההזמנות ששולמו, כולל הזמנות ידניות.", series.hourly);
   }
 
   if (id === "orders-over-time") {
     const series = trafficField("orders");
-    return finish(definition, window, length, series.points, "מספר הרכישות שנרשמו באתר.", series.hourly);
+    return finish(definition, window, length, series.points, "מספר ההזמנות ששולמו, כולל הזמנות ידניות. הזמנות על 0 ₪ לא נספרות.", series.hourly);
   }
 
   if (id === "conversion-over-time") {
     const visits = trafficField("visits");
-    const orders = trafficField("orders");
+    const orders = trafficField("purchases");
     const points = visits.points.map((point, index) => {
       const orderPoint = orders.points[index];
       return {
@@ -353,7 +344,7 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
 
   if (id === "checkout-conversion") {
     const includesToday = days.some((day) => offsetFromToday(day, anchor) === 0);
-    const current = input.traffic.today.checkouts ? (input.traffic.today.orders / input.traffic.today.checkouts) * 100 : 0;
+    const current = input.traffic.today.checkouts ? (input.traffic.today.purchases / input.traffic.today.checkouts) * 100 : 0;
     return finish(
       definition,
       window,
@@ -509,7 +500,7 @@ export function buildReport(id: string, window: ReportWindow, today: Date, input
 
   if (id === "conversion-breakdown" || id === "customer-behavior") {
     const visits = trafficField("visits");
-    const orders = trafficField("orders");
+    const orders = trafficField("purchases");
     const exactToday = length === 1 && offsetFromToday(start, anchor) === 0;
     const points = [
       { label: "ביקורים", current: sum(visits.points.map((point) => point.current)), previous: sum(visits.points.map((point) => point.previous)) },

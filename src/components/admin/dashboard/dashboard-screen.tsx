@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { DateRangePicker, defaultDashboardWindow, spanFromWindow, type DashboardWindow } from "@/components/admin/dashboard/date-range-picker";
+import { DateRangePicker, defaultDashboardWindow, spanFromWindow, windowForPreset, type DashboardWindow } from "@/components/admin/dashboard/date-range-picker";
 import { LowStock, QuickActions, RecentOrders, TipCards, TopProducts } from "@/components/admin/dashboard/dashboard-widgets";
 import { MetricPreview } from "@/components/admin/dashboard/metric-preview";
 import { SalesChart } from "@/components/admin/dashboard/sales-chart";
@@ -18,6 +18,7 @@ import {
   dashboardMetrics,
   greeting,
   isMetricId,
+  storeToday,
   type MetricId,
 } from "@/lib/dashboard/chart";
 import Link from "next/link";
@@ -45,7 +46,7 @@ export function DashboardScreen({
 }: {
   cards?: Array<{ id: string; title: string; body: string }>;
 }) {
-  const [dashboardWindow, setDashboardWindow] = useState<DashboardWindow>(defaultDashboardWindow);
+  const [picked, setPicked] = useState<DashboardWindow>(defaultDashboardWindow);
   const [rangeOpen, setRangeOpen] = useState(false);
   const rangeButtonRef = useRef<HTMLButtonElement>(null);
   const [slots, setSlots] = useState<MetricId[]>(DEFAULT_METRIC_SLOTS);
@@ -58,6 +59,9 @@ export function DashboardScreen({
   const closeTimer = useRef<number | null>(null);
   const openTimer = useRef<number | null>(null);
   const metric = slots[active] ?? "sales";
+  // A preset follows the calendar, so a tab left open overnight moves on to the new day.
+  const today = storeToday().getTime();
+  const dashboardWindow = useMemo<DashboardWindow>(() => ({ ...picked, ...windowForPreset(picked.preset, new Date(today)) }), [picked, today]);
   const span = useMemo(() => spanFromWindow(dashboardWindow), [dashboardWindow]);
   const rangeLabel = dashboardWindow.label;
   const trafficVersion = useSyncExternalStore(subscribeStoreTraffic, getStoreTrafficVersion, getStoreTrafficVersion);
@@ -161,7 +165,7 @@ export function DashboardScreen({
               value={dashboardWindow}
               onClose={() => setRangeOpen(false)}
               onApply={(next) => {
-                setDashboardWindow(next);
+                setPicked(next);
                 setHover(null);
                 setRangeOpen(false);
               }}
