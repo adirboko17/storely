@@ -82,6 +82,7 @@ const BLOCK_REASONS: Record<string, string> = {
   complaint: "סומן כספאם",
   manual: "נחסם ידנית",
   no_address: "אין כתובת",
+  invalid: "כתובת לא תקינה",
   no_consent: "לא אישר לקבל דיוור",
   suppressed: "חסום",
 };

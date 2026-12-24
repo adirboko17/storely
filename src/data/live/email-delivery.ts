@@ -11,6 +11,10 @@ export type EmailDeliveryStatus = {
   domain: string;
   domainStatus: string;
   tracking: boolean;
+  trackingHost: string;
+  trackingRecord: string;
+  trackingValue: string;
+  trackingStatus: string;
   webhook: boolean;
   lastError: string;
   checkedAt: string | null;
@@ -76,6 +80,10 @@ export function parseEmailDelivery(value: unknown): EmailDeliveryStatus {
     domain: text(row.domain),
     domainStatus: text(row.domainStatus) || "unknown",
     tracking: row.tracking === true,
+    trackingHost: text(row.trackingHost),
+    trackingRecord: text(row.trackingRecord),
+    trackingValue: text(row.trackingValue),
+    trackingStatus: text(row.trackingStatus),
     webhook: row.webhook === true,
     lastError: text(row.lastError),
     checkedAt: text(row.checkedAt) || null,
